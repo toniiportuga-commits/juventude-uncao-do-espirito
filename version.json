@@ -1,6 +1,6 @@
 {
-  "version": "2.5",
-  "versionCode": 16,
+  "version": "2.6",
+  "versionCode": 17,
   "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/juventude-uncao-do-espirito.apk",
-  "notes": "Auditoria completa + chat muito mais rápido (cache por conversa, só mensagens novas, envio instantâneo) e áudio igual ao WhatsApp: encoste o celular na orelha para ouvir no alto-falante de ouvido com a tela apagada; afaste para voltar ao alto-falante."
+  "notes": "Rádio PTT corrigido na recepção: transmissão nova toca sozinha com o app aberto em qualquer tela (autoplay ligado por padrão), conversa oficial do rádio única entre aparelhos, envio direto pelo Android e diagnóstico com último passo em destaque."
 }
