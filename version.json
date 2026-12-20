@@ -1,6 +1,6 @@
 {
-  "version": "2.1",
-  "versionCode": 12,
+  "version": "2.2",
+  "versionCode": 13,
   "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/juventude-uncao-do-espirito.apk",
-  "notes": "Muse Gospel dentro do app: converse com a Muse sem conta no WhatsApp — Bíblia, devocional, oração guiada, culto, cartazes e temas de congresso. Botão flutuante ✨ e acesso na Home e no Mais."
+  "notes": "Correção do microfone do Rádio/PTT e da mensagem de voz: o app tenta várias configurações de gravação até uma funcionar no aparelho e, se falhar, mostra o detalhe técnico do erro na tela."
 }
