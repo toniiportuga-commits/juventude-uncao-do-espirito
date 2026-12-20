@@ -1,6 +1,6 @@
 {
-  "version": "2.7",
-  "versionCode": 18,
-  "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/juventude-uncao-do-espirito.apk",
-  "notes": "Rádio PTT em tempo real: transmissão chega por websocket e toca automaticamente na hora (estado Disponível), envio imediato ao soltar o botão, polling curto de reserva e fila de reprodução sem atropelar."
+ "version": "2.8",
+ "versionCode": 19,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v2.8-juventude-uncao-do-espirito.apk",
+ "notes": "Notificação de atualização em todos os apps: o Juventude verifica ao abrir e a cada 5 minutos com o app aberto, avisa com notificação e banner com botão Baixar/Atualizar."
 }
