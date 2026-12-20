@@ -1,6 +1,6 @@
 {
- "version": "3.2",
- "versionCode": 23,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.2-juventude-uncao-do-espirito.apk",
- "notes": "Correção do login: entrar sem precisar limpar o cache; a sessão antiga não expira mais a nova."
+ "version": "3.3",
+ "versionCode": 24,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.3-juventude-uncao-do-espirito.apk",
+ "notes": "Chat e rádio PTT igual WhatsApp: notificações de mensagens novas e transmissões mesmo com o app fechado ou a tela apagada, sem precisar abrir o app."
 }
