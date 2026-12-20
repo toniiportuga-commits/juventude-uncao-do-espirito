@@ -1,6 +1,6 @@
 {
-  "version": "2.3",
-  "versionCode": 14,
+  "version": "2.4",
+  "versionCode": 15,
   "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/juventude-uncao-do-espirito.apk",
-  "notes": "Rádio PTT corrigido e em segundo plano no Android (notificação permanente, ouve com a tela apagada), estado do operador Disponível/Ocupado (mudo)/Ausente visível para todos e som GLÓRIA A DEUS ao receber transmissão ou mensagem."
+  "notes": "Rádio PTT: áudio transferido em pedaços do gravador para o app (correção da falha silenciosa no WebView) e tela de diagnóstico do rádio com botão Testar microfone (grava 3s e reproduz), mostrando permissão, gravação, tamanho, envio e erro detalhado."
 }
