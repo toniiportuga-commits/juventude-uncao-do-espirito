@@ -1,6 +1,6 @@
 {
- "version": "3.1",
- "versionCode": 22,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.1-juventude-uncao-do-espirito.apk",
- "notes": "Estúdio Criativo corrigido: envie a foto e toque em Criar story com esta imagem para gerar story 1080x1920 com a imagem de fundo."
+ "version": "3.2",
+ "versionCode": 23,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.2-juventude-uncao-do-espirito.apk",
+ "notes": "Correção do login: entrar sem precisar limpar o cache; a sessão antiga não expira mais a nova."
 }
