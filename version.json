@@ -1,6 +1,6 @@
 {
- "version": "2.8",
- "versionCode": 19,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v2.8-juventude-uncao-do-espirito.apk",
- "notes": "Notificação de atualização em todos os apps: o Juventude verifica ao abrir e a cada 5 minutos com o app aberto, avisa com notificação e banner com botão Baixar/Atualizar."
+ "version": "2.9",
+ "versionCode": 20,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v2.9-juventude-uncao-do-espirito.apk",
+ "notes": "Tema novo Ancorados em Cristo (azul-marinho, azul vivo e bege da camisa, Hebreus 6:19) e animação de inicialização com a âncora da camisa."
 }
