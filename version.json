@@ -1,6 +1,6 @@
 {
- "version": "3.7",
- "versionCode": 29,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.7-juventude-uncao-do-espirito.apk",
- "notes": "Repertório agora é o botão do meio no menu de baixo. O Criar (cartaz, story e post) foi para junto da IA, na tela da Muse Gospel, em abas. Card novo na Home explica os três: Repertório, Criar e IA."
+ "version": "3.8",
+ "versionCode": 30,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.8-juventude-uncao-do-espirito.apk",
+ "notes": "Tela inicial mais limpa: saiu o bloco do Repertório da Home (ele continua no botão do meio). E agora, quando um hino novo entra no repertório, chega notificação no celular."
 }

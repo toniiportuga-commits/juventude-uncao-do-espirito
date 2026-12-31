@@ -622,8 +622,8 @@ html[data-theme="santidade"] .studio-hero{background:radial-gradient(420px 260px
 /* ================= Configuração ================= */
 var SUPABASE_URL = "https://skypwydhxqdgdhhrgvaz.supabase.co";
 var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNreXB3eWRoeHFkZ2RoaHJndmF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4NDk4NzEsImV4cCI6MjA5NDQyNTg3MX0.11jYdaDICvd970LkYS0-h5vBPzNx0DZgyPqInkxneV4";
-var APP_VERSION = "3.7";
-var APP_VERSION_CODE = 29;
+var APP_VERSION = "3.8";
+var APP_VERSION_CODE = 30;
 var UPDATE_CHECK_URL = "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
 var ROLES = {lider:"Líder",secretario:"Secretário(a)",tesoureiro:"Tesoureiro(a)",regente:"Regente",musico:"Músico(a)",membro:"Membro"};
 var MINISTERIOS = ["Louvor / Música","Regência","Intercessão","Recepção","Mídia / Som","Dança / Coreografia","Teatro","Evangelismo","Outro"];
@@ -1371,7 +1371,7 @@ async function loadAll(){
   if(S.profileMap[S.user.id])S.profile=S.profileMap[S.user.id];
   S.roleMap={};r[1].forEach(function(x){(S.roleMap[x.user_id]=S.roleMap[x.user_id]||[]).push(x.role)});
   S.announcements=r[2];S.dailyWords=r[3];S.scales=r[4];S.scaleHymns=r[5];S.hymns=r[6];S.finance=r[7];
-  if(_avisoEscalaSeen===null)_avisoEscalaSeen=_chavesAvisoEscala(S.announcements,S.scales,S.scaleHymns);
+  if(_avisoEscalaSeen===null)_avisoEscalaSeen=_chavesAvisoEscala(S.announcements,S.scales,S.scaleHymns,S.hymns);
   await loadConversations();
 }
 async function loadConversations(){
@@ -1510,6 +1510,7 @@ function openViewFromNotification(tela){
   if(!S.user||!S.profile||S.profile.status!=="approved"){pendingNotificationOpen={type:"view",id:tela};return}
   loadAll().then(function(){
     if(tela==="escala"){go("escala")}
+    else if(tela==="repertorio"){go("repertorio")}
     else{S.view="mais";S.maisView="avisos";S.chatConv=null;renderView();window.scrollTo(0,0);navRecord()}
   }).catch(function(){});
 }
@@ -1520,18 +1521,19 @@ function processPendingNotificationOpen(){
   else if(p.type==="view")openViewFromNotification(p.id);
   else openRadioFromNotification();
 }
-/* Aviso/escala novos (v3.5): vigia announcements/scales a cada 30s e
+/* Aviso/escala/hino novos (v3.5/v3.8): vigia announcements/scales/hymns a cada 30s e
    notifica quem não publicou. No Android com app fechado quem avisa é
    o serviço nativo (mesma regra); aqui cobre web/iPhone e app aberto.
    A primeira leitura só semeia, sem notificar o histórico. A leitura
    passa pela RLS: só membro aprovado enxerga aviso/escala. */
 var _avisoEscalaSeen=null;
 function _hashAvisoEscala(txt){var h=0;for(var i=0;i<txt.length;i++){h=((h<<5)-h+txt.charCodeAt(i))|0}return h}
-function _chavesAvisoEscala(avisos,escalas,hinos){
+function _chavesAvisoEscala(avisos,escalas,hinos,repertorio){
   var out={},hinosPorEscala={};
   (hinos||[]).forEach(function(h){hinosPorEscala[h.scale_id]=(hinosPorEscala[h.scale_id]||"")+h.title+";"});
   (avisos||[]).forEach(function(a){out["a:"+a.id+":"+_hashAvisoEscala((a.title||"")+"|"+(a.body||"")+"|"+(a.updated_at||""))]=a});
   (escalas||[]).forEach(function(e){out["s:"+e.id+":"+_hashAvisoEscala((e.scale_date||"")+"|"+(e.direction||"")+"|"+(e.preacher||"")+"|"+(e.offering_responsible||"")+"|"+(e.official_word||"")+"|"+(e.notes||"")+"|"+(hinosPorEscala[e.id]||""))]=e});
+  (repertorio||[]).forEach(function(h){out["h:"+h.id]=h});
   return out;
 }
 function systemNotifyAvisoEscala(tela,titulo,corpo){
@@ -1541,18 +1543,27 @@ function systemNotifyAvisoEscala(tela,titulo,corpo){
       n.onclick=function(){try{window.focus()}catch(e){} openViewFromNotification(tela);n.close()};
     }catch(e){}
   }
-  if(!document.hidden)toast(titulo+" — toque em "+(tela==="escala"?"Escala":"Mais › Avisos")+" para ver.");
+  if(!document.hidden)toast(titulo+" — toque em "+(tela==="escala"?"Escala":tela==="repertorio"?"Repertório 🎵 (botão do meio)":"Mais › Avisos")+" para ver.");
 }
 async function checkAvisosEscala(){
   if(!S.user||!S.profile||S.profile.status!=="approved")return;
   var r=await Promise.all([
     db.select("announcements","select=id,title,body,created_by,created_at,updated_at&order=created_at.desc&limit=20").catch(function(){return null}),
     db.select("scales","select=id,scale_date,direction,preacher,offering_responsible,official_word,notes,created_by,created_at&order=created_at.desc&limit=20").catch(function(){return null}),
-    db.select("scale_hymns","select=scale_id,title,position&order=position.asc&limit=300").catch(function(){return null})
+    db.select("scale_hymns","select=scale_id,title,position&order=position.asc&limit=300").catch(function(){return null}),
+    db.select("hymns","select=id,title,number,created_by,created_at&order=created_at.desc&limit=100").catch(function(){return null})
   ]);
-  if(r[0]===null&&r[1]===null)return;
-  var chaves=_chavesAvisoEscala(r[0],r[1],r[2]);
+  if(r[0]===null&&r[1]===null&&r[3]===null)return;
+  var chaves=_chavesAvisoEscala(r[0],r[1],r[2],r[3]);
   if(_avisoEscalaSeen===null){_avisoEscalaSeen=chaves;return}
+  /* Consulta que falhou não apaga o que já foi visto (senão, ao
+     voltar, tudo pareceria novo e notificaria de novo). */
+  [[r[0],"a:"],[r[1],"s:"],[r[3],"h:"]].forEach(function(par){
+    if(par[0]!==null)return;
+    Object.keys(_avisoEscalaSeen).forEach(function(k){
+      if(k.indexOf(par[1])===0)chaves[k]=_avisoEscalaSeen[k];
+    });
+  });
   var androidFechado=document.hidden&&window.AndroidJuventude&&AndroidJuventude.startRadioService;
   Object.keys(chaves).forEach(function(k){
     if(_avisoEscalaSeen[k])return;
@@ -1563,6 +1574,9 @@ async function checkAvisosEscala(){
       var editado=item.updated_at&&item.created_at&&item.updated_at>item.created_at;
       systemNotifyAvisoEscala("avisos",editado?"📢 Aviso atualizado":"📢 Novo aviso",
         (item.title||"Aviso da juventude")+(item.body?" — "+item.body:""));
+    }else if(k.indexOf("h:")===0){
+      systemNotifyAvisoEscala("repertorio","🎵 Novo hino no repertório",
+        (item.number?"Harpa "+item.number+" — ":"")+(item.title||"Novo louvor"));
     }else{
       var d=(item.scale_date||"").split("-");
       var corpo="Culto de "+(d.length===3?d[2]+"/"+d[1]+"/"+d[0]:item.scale_date);
@@ -1916,13 +1930,13 @@ function viewHome(){
     '<button class="btn line" onclick="go(\'muse\')">✨ Muse Gospel</button></div></section>';
   var quick='<div class="quick-grid">'+
     [["go(\'escala\')","cal","Escala",0],["go(\'chat\')","chat","Chat",1],["go(\'biblia\')","book","Bíblia",0],["go(\'criar\')","spark","IA · Criar",1],
-     ["openMaisFromHome(\'avisos\')","mega","Avisos",1],["openMaisFromHome(\'membros\')","users","Membros",0],["go(\'repertorio\')","music","Repertório",1],["go(\'radio\')","radio","Rádio PTT",0]
+     ["openMaisFromHome(\'avisos\')","mega","Avisos",1],["openMaisFromHome(\'membros\')","users","Membros",0],["openMaisFromHome(\'palavra\')","sun","Palavra do Dia",1],["go(\'radio\')","radio","Rádio PTT",0]
     ].map(function(q){
       return '<button class="quick'+(q[3]?" alt":"")+'" onclick="'+q[0]+'"><span class="ic">'+icon(q[1])+"</span><span>"+q[2]+"</span></button>";
     }).join("")+"</div>"+
     '<div class="theme-strip">'+themeSwatches(theme)+'<div class="grow"><strong>'+esc(theme.name)+'</strong><small>'+(theme.custom?"Tema criado da sua arte: cores, letras e foto no app inteiro.":"Tema do congresso neste aparelho. Troque e o app inteiro muda de clima.")+'</small></div>'+
     '<button class="btn small" onclick="openThemePicker()">Trocar tema</button></div>';
-  var html=leaderAlerts+hero+quick+explica3HTML();
+  var html=leaderAlerts+hero+quick;
   html+='<div class="sec-head" style="margin-top:2px"><h3>Palavra do Dia</h3>'+(canAnnounce()?'<button class="btn small" onclick="editDaily()">Publicar</button>':"")+"</div>";
   if(w){
     html+='<div class="card word-card"><span class="ref">'+esc(w.reference||fmtDate(w.word_date))+'</span><blockquote>'+esc(w.content)+'</blockquote><div class="small muted">'+fmtDateLong(w.word_date)+"</div></div>";
@@ -5562,13 +5576,6 @@ function museAction(a){
   else if(a==="repertorio")go("repertorio");
   else if(a==="oracao")museAsk("Oração guiada");
   else if(a==="devocional")museAsk("Devocional de hoje");
-}
-/* Explicação simples dos 3: Repertório, Criar e IA (Muse Gospel) */
-function explica3HTML(){
-  return '<div class="card explica3"><h3 style="margin:0 0 4px">💡 Conheça: Repertório, Criar e IA</h3>'+
-  '<button class="row3" onclick="go(\'repertorio\')"><span class="ic3">🎵</span><span><strong>Repertório</strong><small>Os hinos e louvores da juventude num só lugar, com letra e vídeo. É o botão do meio, no menu de baixo. A liderança, o regente e os músicos cadastram; todo mundo pode buscar e cantar junto. Na escala de cada culto aparecem os hinos escolhidos.</small></span></button>'+
-  '<button class="row3" onclick="go(\'criar\')"><span class="ic3">🎨</span><span><strong>Criar</strong><small>O Estúdio Criativo: faz cartaz do culto, story e post com foto, cores e letras profissionais, prontos para baixar e divulgar. Agora fica junto da IA, na aba Criar arte.</small></span></button>'+
-  '<button class="row3" onclick="go(\'muse\')"><span class="ic3">✨</span><span><strong>IA · Muse Gospel</strong><small>A Muse dentro do app, sem precisar de WhatsApp: peça um versículo, devocional do dia, oração guiada, ajuda para montar o culto e ideias de arte. Toque no botão ✨ ou na aba Muse Gospel.</small></span></button></div>';
 }
 function iaTabsHTML(){
   var t=S.museTab||"gospel";
