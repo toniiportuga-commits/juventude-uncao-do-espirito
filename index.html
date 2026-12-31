@@ -502,6 +502,16 @@ html[data-theme="santidade"] .studio-hero{background:radial-gradient(420px 260px
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Muse Gospel */
+.ia-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.ia-tab{background:var(--glass);border:1px solid var(--glass-border);color:var(--text-muted);border-radius:16px;padding:13px 8px;font-weight:800;font-size:15px;min-height:50px;cursor:pointer}
+.ia-tab.active{background:linear-gradient(145deg,var(--accent2),var(--accent));color:var(--on-accent);border-color:transparent}
+.explica3{margin:0 0 16px}
+.explica3 .row3{display:flex;gap:11px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--glass-border);text-align:left;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:var(--text);cursor:pointer;font:inherit}
+.explica3 .row3:first-of-type{border-top:0}
+.explica3 .ic3{font-size:22px;line-height:1.2}
+.explica3 strong{display:block;font-size:15.5px}
+.explica3 small{color:var(--text-muted);line-height:1.5;font-size:13.5px}
+.navbtn.fab .fab-label{font-size:10px;white-space:nowrap;letter-spacing:-.02em}
 .muse-fab{position:fixed;right:16px;bottom:96px;z-index:60;width:58px;height:58px;border-radius:50%;border:3px solid var(--nav-bg,#fff);background:linear-gradient(145deg,var(--accent2,#f0d06a),var(--accent,#c9a227));color:var(--on-accent,#1a1405);font-size:24px;box-shadow:0 12px 26px rgba(0,0,0,.35);cursor:pointer}
 .muse-box{display:flex;flex-direction:column;gap:10px;padding:6px 2px 12px;max-height:52vh;overflow-y:auto}
 .muse-row{display:flex;gap:8px;align-items:flex-end}
@@ -612,8 +622,8 @@ html[data-theme="santidade"] .studio-hero{background:radial-gradient(420px 260px
 /* ================= Configuração ================= */
 var SUPABASE_URL = "https://skypwydhxqdgdhhrgvaz.supabase.co";
 var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNreXB3eWRoeHFkZ2RoaHJndmF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4NDk4NzEsImV4cCI6MjA5NDQyNTg3MX0.11jYdaDICvd970LkYS0-h5vBPzNx0DZgyPqInkxneV4";
-var APP_VERSION = "3.6.1";
-var APP_VERSION_CODE = 28;
+var APP_VERSION = "3.7";
+var APP_VERSION_CODE = 29;
 var UPDATE_CHECK_URL = "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
 var ROLES = {lider:"Líder",secretario:"Secretário(a)",tesoureiro:"Tesoureiro(a)",regente:"Regente",musico:"Músico(a)",membro:"Membro"};
 var MINISTERIOS = ["Louvor / Música","Regência","Intercessão","Recepção","Mídia / Som","Dança / Coreografia","Teatro","Evangelismo","Outro"];
@@ -625,7 +635,7 @@ var S = {
   profiles:[], profileMap:{}, roleMap:{},
   announcements:[], dailyWords:[], scales:[], scaleHymns:[],
   conversations:[], convMembers:[], hymns:[], finance:[],
-  view:"home", maisView:null, chatConv:null, chatMessages:[], chatReads:[], chatCache:{},
+  view:"home", maisView:null, chatConv:null, museTab:"gospel", chatMessages:[], chatReads:[], chatCache:{},
   lastMsgByConv:{}, unreadByConv:{},
   bible:{book:"JHN",chapter:1,verses:[],loading:false,tab:"ler"},
   studio:{type:"cartaz",style:"tema",motif:"chama",shirt:"preta",side:"frente",artSize:"media",byType:null,variations:[],signature:"",
@@ -1686,14 +1696,14 @@ async function heartbeat(){
 function renderApp(){
   window.__jueBooted=true;if(window.__jueBootWatchdog)clearTimeout(window.__jueBootWatchdog);
   var t=currentTheme();
-  var navItems=[["home","Home","home"],["escala","Escala","cal"],["criar","Criar","spark"],["chat","Chat","chat"],["radio","Rádio","radio"],["biblia","Bíblia","book"],["mais","Mais","grid"]];
+  var navItems=[["home","Home","home"],["escala","Escala","cal"],["repertorio","Repertório","music"],["chat","Chat","chat"],["radio","Rádio","radio"],["biblia","Bíblia","book"],["mais","Mais","grid"]];
   $("root").innerHTML='<div class="shell">'+
   '<nav class="bottomnav" id="bottomnav" aria-label="Navegação principal"><div class="inner">'+
   navItems.map(function(n){
-    if(n[0]==="criar")return '<button class="navbtn fab" data-nav="criar" onclick="go(\'criar\')" aria-label="Criar artes com IA"><span class="fab-ic">'+icon("spark")+'</span><span>Criar</span></button>';
+    if(n[0]==="repertorio")return '<button class="navbtn fab" data-nav="repertorio" onclick="go(\'repertorio\')" aria-label="Repertório de hinos e louvores"><span class="fab-ic">'+icon("music")+'</span><span class="fab-label">Repertório</span></button>';
     return '<button class="navbtn" data-nav="'+n[0]+'" onclick="go(\''+n[0]+'\')">'+icon(n[2])+"<span>"+n[1]+'</span><span class="dot hidden" id="badge-'+n[0]+'"></span></button>';
   }).join("")+"</div></nav>"+
-  '<button class="muse-fab" id="muse-fab" onclick="go(\'muse\')" aria-label="Muse Gospel" title="Muse Gospel">✨</button>'+
+  '<button class="muse-fab" id="muse-fab" onclick="go(\'muse\')" aria-label="IA: Muse Gospel e Criar arte" title="IA · Muse Gospel + Criar">✨</button>'+
   '<div class="maincol"><header class="topchrome"><div class="bar">'+
   '<button class="brandbtn" onclick="go(\'home\')"><span class="brandmark logomark">'+(t.image?'<img src="'+t.image+'" alt="">':LOGO_IMG)+'</span><span style="min-width:0"><strong>Juventude Unção do Espírito</strong><small id="chrome-theme-name">'+esc(t.name)+"</small></span></button>"+
   '<button class="chrome-btn" onclick="openThemePicker()" aria-label="Trocar tema do congresso">'+icon("palette")+'<span class="swatches" id="chrome-theme-dots">'+t.colors.slice(1).map(function(c){return '<i style="background:'+c+'"></i>'}).join("")+"</span><span>Tema</span></button>"+
@@ -1707,6 +1717,9 @@ function go(view){
   if(view!=="radio")stopRadioPolling();
   if(view!=="chat"){cancelVoiceRecording(true);stopChatPolling()}
   stopAudio();
+  /* Criar mora junto da IA (Muse Gospel), em abas na mesma tela */
+  if(view==="criar"){S.museTab="criar";view="muse"}
+  else if(view==="muse")S.museTab="gospel";
   S.view=view;
   if(view!=="mais")S.maisView=null;
   if(view!=="chat")S.chatConv=null;
@@ -1735,10 +1748,10 @@ function navDesc(){
     chatConv:(S.chatConv&&S.chatConv.id)||null,
     bibleBook:S.view==="biblia"?S.bible.book:null,
     bibleChapter:S.view==="biblia"?S.bible.chapter:null,
-    bibleTab:S.view==="biblia"?S.bible.tab:null,
+    bibleTab:S.view==="biblia"?S.bible.tab:null,museTab:S.view==="muse"?S.museTab:null,
     modal:!!(mr&&mr.innerHTML)};
 }
-function navEq(a,b){return !!a&&!!b&&a.view===b.view&&a.maisView===b.maisView&&a.chatConv===b.chatConv&&a.bibleBook===b.bibleBook&&a.bibleChapter===b.bibleChapter&&a.bibleTab===b.bibleTab&&a.modal===b.modal}
+function navEq(a,b){return !!a&&!!b&&a.view===b.view&&a.maisView===b.maisView&&a.chatConv===b.chatConv&&a.bibleBook===b.bibleBook&&a.bibleChapter===b.bibleChapter&&a.bibleTab===b.bibleTab&&a.museTab===b.museTab&&a.modal===b.modal}
 function navHistPush(){try{history.pushState({jueNav:navIdx},"");navHistOk=true}catch(e){navHistOk=false}}
 function navHistReplace(){try{history.replaceState({jueNav:navIdx},"");navHistOk=true}catch(e){navHistOk=false}}
 function navReset(){navEntries=[];navIdx=-1;navOwner=null}
@@ -1792,6 +1805,7 @@ function navRestore(d){
         if(S.bible.book!==d.bibleBook||S.bible.chapter!==d.bibleChapter)S.bible.verses=[];
         S.bible.book=d.bibleBook;S.bible.chapter=d.bibleChapter||1;
         if(d.bibleTab)S.bible.tab=d.bibleTab;
+      if(d.museTab)S.museTab=d.museTab;
       }
       renderView();window.scrollTo(0,0);
       if(d.view==="biblia"&&S.bible.tab==="ler"&&!S.bible.loading)loadChapter();
@@ -1855,7 +1869,8 @@ function renderView(){
   if(S.view==="chat"&&S.chatConv){nav.classList.add("hidden")}else{nav.classList.remove("hidden")}
   wrap.classList.remove("view-anim");void wrap.offsetWidth;wrap.classList.add("view-anim");
   if(S.view==="home")wrap.innerHTML=topbar()+viewHome();
-  else if(S.view==="criar")wrap.innerHTML=viewCriar();
+  else if(S.view==="repertorio")wrap.innerHTML=viewRepertorio(false);
+  else if(S.view==="criar"){S.view="muse";S.museTab="criar";wrap.innerHTML=viewMuse();bindMuse()}
   else if(S.view==="escala")wrap.innerHTML=viewEscala();
   else if(S.view==="chat"){wrap.innerHTML=S.chatConv?viewChatRoom():viewChatList();if(S.chatConv)bindComposer()}
   else if(S.view==="radio"){wrap.innerHTML=viewRadio();bindRadio()}
@@ -1900,14 +1915,14 @@ function viewHome(){
     '<button class="btn line" onclick="go(\'escala\')">Ver escala</button>'+
     '<button class="btn line" onclick="go(\'muse\')">✨ Muse Gospel</button></div></section>';
   var quick='<div class="quick-grid">'+
-    [["go(\'escala\')","cal","Escala",0],["go(\'chat\')","chat","Chat",1],["go(\'biblia\')","book","Bíblia",0],["go(\'criar\')","spark","Criar arte",1],
-     ["openMaisFromHome(\'avisos\')","mega","Avisos",1],["openMaisFromHome(\'membros\')","users","Membros",0],["openMaisFromHome(\'repertorio\')","music","Repertório",1],["go(\'radio\')","radio","Rádio PTT",0]
+    [["go(\'escala\')","cal","Escala",0],["go(\'chat\')","chat","Chat",1],["go(\'biblia\')","book","Bíblia",0],["go(\'criar\')","spark","IA · Criar",1],
+     ["openMaisFromHome(\'avisos\')","mega","Avisos",1],["openMaisFromHome(\'membros\')","users","Membros",0],["go(\'repertorio\')","music","Repertório",1],["go(\'radio\')","radio","Rádio PTT",0]
     ].map(function(q){
       return '<button class="quick'+(q[3]?" alt":"")+'" onclick="'+q[0]+'"><span class="ic">'+icon(q[1])+"</span><span>"+q[2]+"</span></button>";
     }).join("")+"</div>"+
     '<div class="theme-strip">'+themeSwatches(theme)+'<div class="grow"><strong>'+esc(theme.name)+'</strong><small>'+(theme.custom?"Tema criado da sua arte: cores, letras e foto no app inteiro.":"Tema do congresso neste aparelho. Troque e o app inteiro muda de clima.")+'</small></div>'+
     '<button class="btn small" onclick="openThemePicker()">Trocar tema</button></div>';
-  var html=leaderAlerts+hero+quick;
+  var html=leaderAlerts+hero+quick+explica3HTML();
   html+='<div class="sec-head" style="margin-top:2px"><h3>Palavra do Dia</h3>'+(canAnnounce()?'<button class="btn small" onclick="editDaily()">Publicar</button>':"")+"</div>";
   if(w){
     html+='<div class="card word-card"><span class="ref">'+esc(w.reference||fmtDate(w.word_date))+'</span><blockquote>'+esc(w.content)+'</blockquote><div class="small muted">'+fmtDateLong(w.word_date)+"</div></div>";
@@ -5544,12 +5559,31 @@ function museAction(a){
   else if(a==="tema")openThemePicker();
   else if(a==="chat")go("chat");
   else if(a==="radio")go("radio");
-  else if(a==="repertorio")openMaisFromHome("repertorio");
+  else if(a==="repertorio")go("repertorio");
   else if(a==="oracao")museAsk("Oração guiada");
   else if(a==="devocional")museAsk("Devocional de hoje");
 }
+/* Explicação simples dos 3: Repertório, Criar e IA (Muse Gospel) */
+function explica3HTML(){
+  return '<div class="card explica3"><h3 style="margin:0 0 4px">💡 Conheça: Repertório, Criar e IA</h3>'+
+  '<button class="row3" onclick="go(\'repertorio\')"><span class="ic3">🎵</span><span><strong>Repertório</strong><small>Os hinos e louvores da juventude num só lugar, com letra e vídeo. É o botão do meio, no menu de baixo. A liderança, o regente e os músicos cadastram; todo mundo pode buscar e cantar junto. Na escala de cada culto aparecem os hinos escolhidos.</small></span></button>'+
+  '<button class="row3" onclick="go(\'criar\')"><span class="ic3">🎨</span><span><strong>Criar</strong><small>O Estúdio Criativo: faz cartaz do culto, story e post com foto, cores e letras profissionais, prontos para baixar e divulgar. Agora fica junto da IA, na aba Criar arte.</small></span></button>'+
+  '<button class="row3" onclick="go(\'muse\')"><span class="ic3">✨</span><span><strong>IA · Muse Gospel</strong><small>A Muse dentro do app, sem precisar de WhatsApp: peça um versículo, devocional do dia, oração guiada, ajuda para montar o culto e ideias de arte. Toque no botão ✨ ou na aba Muse Gospel.</small></span></button></div>';
+}
+function iaTabsHTML(){
+  var t=S.museTab||"gospel";
+  return '<div class="ia-tabs" role="tablist" aria-label="IA: Muse Gospel e Criar arte">'+
+  '<button class="ia-tab'+(t==="gospel"?" active":"")+'" onclick="museSetTab(\'gospel\')">✨ Muse Gospel</button>'+
+  '<button class="ia-tab'+(t==="criar"?" active":"")+'" onclick="museSetTab(\'criar\')">🎨 Criar arte</button></div>';
+}
+function museSetTab(t){S.museTab=t;renderView();window.scrollTo(0,0);navRecord()}
 function viewMuse(){
-  return '<div class="chat-head"><button class="backbtn" onclick="go(\'home\')" aria-label="Voltar">'+icon("back")+'</button><div class="grow"><strong style="font-size:21px" class="serif">✨ Muse Gospel</strong><small>A Muse dentro do app Juventude — sem precisar de conta no WhatsApp</small></div><button class="btn small ghost" onclick="museClear()">Limpar</button></div>'+
+  var head='<div class="chat-head"><button class="backbtn" onclick="go(\'home\')" aria-label="Voltar">'+icon("back")+'</button><div class="grow"><strong style="font-size:21px" class="serif">✨ IA do Juventude</strong><small>Muse Gospel e Criar arte, juntos no mesmo lugar</small></div>'+(S.museTab==="criar"?"":'<button class="btn small ghost" onclick="museClear()">Limpar</button>')+'</div>'+iaTabsHTML();
+  if(S.museTab==="criar"){
+    return head+'<div class="card explica3"><h3 style="margin:0 0 4px">🎨 Criar — o que é?</h3><p class="small muted" style="line-height:1.6;margin:0">Aqui você monta <strong>cartaz do culto, story e post</strong> com foto, cores e letras profissionais e baixa a arte pronta para divulgar. Quer ideias de texto e tema antes? Volte na aba <strong>✨ Muse Gospel</strong> e peça para a IA.</p></div>'+viewCriar();
+  }
+  return head+
+  '<div class="card explica3"><h3 style="margin:0 0 4px">✨ Muse Gospel — o que é?</h3><p class="small muted" style="line-height:1.6;margin:0">Sou a <strong>Muse dentro do app</strong>, sem precisar de WhatsApp. Peça um <strong>versículo</strong>, o <strong>devocional do dia</strong>, uma <strong>oração guiada</strong> ou ajuda para <strong>montar o culto</strong>. Para fazer cartaz, story e post, toque na aba <strong>🎨 Criar arte</strong> aqui em cima.</p></div>'+
   '<div class="muse-box" id="muse-msgs">'+museMsgsHTML()+'</div>'+
   '<div class="muse-chips">'+MUSE_SUGGESTIONS.map(function(s){return '<button class="muse-chip" onclick="museAsk(\''+s.replace(/'/g,"")+'\')">'+esc(s)+"</button>"}).join("")+"</div>"+
   '<div class="muse-composer"><input id="muse-input" placeholder="Pergunte à Muse Gospel… ex.: Salmos 23" autocomplete="off"><button class="btn" onclick="museSend()">Enviar</button></div>';
@@ -5672,7 +5706,7 @@ async function museAnswer(q){
   if(/atualiza|versao|versão/.test(n))return {text:"O app avisa sozinho quando sai versão nova. Você também pode verificar em Mais → Atualizações e baixar por dentro do app, instalando por cima sem perder o login."};
   if(/aprov|membro novo|cadastro/.test(n))return {text:"Quem solicita acesso fica aguardando aprovação. A liderança recebe aviso no app e aprova em Mais → Aprovações, escolhendo o cargo da pessoa."};
   if(/financeiro|dizimo|dízimo|oferta.*app/.test(n))return {text:"O Financeiro fica em Mais → Financeiro (líder e tesoureiro): entradas, saídas e saldo da juventude registrados com data e descrição."};
-  if(/repertorio|repertório|hino/.test(n))return {text:"Os hinos ficam em Mais → Repertório, com letra e vídeo quando cadastrado. Na escala de cada culto aparecem os hinos escolhidos.",actions:[["Abrir Repertório","repertorio"]]};
+  if(/repertorio|repertório|hino/.test(n))return {text:"Os hinos ficam no botão Repertório, no meio do menu de baixo, com letra e vídeo quando cadastrado. O Criar (cartaz, story e post) fica junto de mim, na aba Criar arte aqui da IA. Na escala de cada culto aparecem os hinos escolhidos.",actions:[["Abrir Repertório","repertorio"]]};
   if(/quem e voce|quem é você|seu nome|muse/.test(n))return {text:"Eu sou a Muse, a assistente do Antonio, agora dentro do app Juventude na versão Gospel. ✨ Estou aqui para ajudar a juventude com a Palavra, oração, cultos, artes e o uso do app — sem ninguém precisar criar conta em outro lugar."};
   if(/^(oi|ola|olá|paz|bom dia|boa tarde|boa noite|e ai|hey)\b/.test(n))return {text:"Paz do Senhor! 🙏 Que bom te ver por aqui. Quer um devocional, um versículo, uma oração guiada ou ajuda com culto, cartaz e tema de congresso? Toque numa sugestão ou escreva do seu jeito."};
   if(/obrigado|obrigada|valeu|amem|amém|gloria|glória/.test(n))return {text:"Amém! 🙌 Fico feliz em ajudar. Que Deus abençoe você e toda a Juventude Unção do Espírito. Precisando, estou aqui dentro do app."};
@@ -5706,7 +5740,7 @@ function viewMais(){
   if(v==="aprovacoes")return viewAprovacoes();
   if(v==="avisos")return viewAvisos();
   if(v==="palavra")return viewPalavra();
-  if(v==="repertorio")return viewRepertorio();
+  if(v==="repertorio")return viewRepertorio(true);
   if(v==="financeiro")return viewFinanceiro();
   if(v==="perfil")return viewPerfil();
   if(v==="instalar")return viewInstalar();
@@ -5714,8 +5748,7 @@ function viewMais(){
   if(v==="muse"){S.view="muse";S.maisView=null;setTimeout(bindMuse,0);return viewMuse()}
   var pending=pendingMembers().length;
   var html=topbar()+'<h2 class="view-title">Mais</h2><p class="view-sub">Tudo da juventude num só lugar.</p>';
-  html+='<button class="menu-item feature" onclick="go(\'muse\')"><span class="ic">'+icon("spark")+'</span><span class="grow"><strong>Muse Gospel ✨</strong><small>A Muse dentro do app: Bíblia, oração, culto e artes</small></span><span class="chev">›</span></button>';
-  html+='<button class="menu-item feature" onclick="go(\'criar\')"><span class="ic">'+icon("spark")+'</span><span class="grow"><strong>Estúdio Criativo · IA</strong><small>Cartazes, stories e posts profissionais com inspiração</small></span><span class="chev">›</span></button>';
+  html+='<button class="menu-item feature" onclick="go(\'muse\')"><span class="ic">'+icon("spark")+'</span><span class="grow"><strong>IA · Muse Gospel + Criar ✨🎨</strong><small>Conversar com a Muse e criar cartaz, story e post, no mesmo lugar</small></span><span class="chev">›</span></button>';
   html+='<button class="menu-item" onclick="openThemePicker()"><span class="ic">'+icon("palette")+'</span><span class="grow"><strong>Tema do congresso</strong><small>Atual: '+esc(currentTheme().name)+' — cores, letras e foto do app</small></span>'+themeSwatches(currentTheme())+'<span class="chev">›</span></button>';
   html+='<button class="menu-item" onclick="go(\'radio\')"><span class="ic">'+icon("radio")+'</span><span class="grow"><strong>Rádio / PTT</strong><small>Canais de voz estilo rádio amador</small></span><span class="chev">›</span></button>';
   html+=menuItem("membros","users","Membros","Quem faz parte da juventude");
@@ -5727,7 +5760,6 @@ function viewMais(){
   }
   html+=menuItem("avisos","mega","Avisos","Comunicados da liderança");
   html+=menuItem("palavra","sun","Palavra do Dia","Versículo e reflexão diária");
-  html+=menuItem("repertorio","music","Repertório","Hinos e louvores com letra");
   if(canFinance())html+=menuItem("financeiro","wallet","Financeiro","Entradas, saídas e saldo");
   html+=menuItem("perfil","user","Meu perfil","Foto, nome e telefone");
   html+=menuItem("instalar","phone","Instalar no celular","Ícone na tela inicial, como aplicativo");
@@ -5828,8 +5860,10 @@ function deleteDaily(id){
     await db.del("daily_words","id=eq."+id);toast("Palavra excluída.");await loadAll();renderView();
   });
 }
-function viewRepertorio(){
-  var html=maisBack("Repertório","Hinos e louvores da juventude");
+function viewRepertorio(inMais){
+  var html=inMais?maisBack("Repertório","Hinos e louvores da juventude")
+    :topbar()+'<h2 class="view-title">🎵 Repertório</h2><p class="view-sub">Hinos e louvores da juventude, com letra e vídeo.</p>';
+  html+='<div class="card explica3"><h3 style="margin:0 0 4px">🎵 Repertório — o que é?</h3><p class="small muted" style="line-height:1.6;margin:0">Aqui ficam os <strong>hinos da Harpa e os louvores</strong> que a juventude canta: busque pelo nome ou número, veja a <strong>letra</strong> e assista ao <strong>vídeo</strong> quando tiver. A liderança, o regente e os músicos cadastram e editam; na <strong>escala de cada culto</strong> aparecem os hinos escolhidos para aquele dia.</p></div>';
   html+='<input class="search" placeholder="Buscar hino ou louvor…" oninput="filterHymns(this.value)">';
   if(canHymns())html+='<button class="btn block" style="margin:0 0 16px" onclick="editHymn()">+ Adicionar ao repertório</button>';
   if(!S.hymns.length)return html+'<div class="empty">Nenhum hino cadastrado ainda.</div>';
