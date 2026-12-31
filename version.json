@@ -1,6 +1,6 @@
 {
- "version": "3.6",
- "versionCode": 27,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.6-juventude-uncao-do-espirito.apk",
- "notes": "Aviso com chave Pix agora tem botão Pagar com Pix e QR Code: tocar copia o código (sem valor, você digita integral ou metade) e abre seu banco para colar em Pix copia e cola."
+ "version": "3.6.1",
+ "versionCode": 28,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.6.1-juventude-uncao-do-espirito.apk",
+ "notes": "Correção do aviso de atualização que aparecia toda hora mesmo já estando atualizado. Mantém o botão Pagar com Pix no aviso e as notificações de aviso e escala."
 }

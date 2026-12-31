@@ -612,8 +612,8 @@ html[data-theme="santidade"] .studio-hero{background:radial-gradient(420px 260px
 /* ================= Configuração ================= */
 var SUPABASE_URL = "https://skypwydhxqdgdhhrgvaz.supabase.co";
 var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNreXB3eWRoeHFkZ2RoaHJndmF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4NDk4NzEsImV4cCI6MjA5NDQyNTg3MX0.11jYdaDICvd970LkYS0-h5vBPzNx0DZgyPqInkxneV4";
-var APP_VERSION = "3.6";
-var APP_VERSION_CODE = 27;
+var APP_VERSION = "3.6.1";
+var APP_VERSION_CODE = 28;
 var UPDATE_CHECK_URL = "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
 var ROLES = {lider:"Líder",secretario:"Secretário(a)",tesoureiro:"Tesoureiro(a)",regente:"Regente",musico:"Músico(a)",membro:"Membro"};
 var MINISTERIOS = ["Louvor / Música","Regência","Intercessão","Recepção","Mídia / Som","Dança / Coreografia","Teatro","Evangelismo","Outro"];
@@ -982,7 +982,10 @@ async function checkForUpdate(manual){
   try{
     var info=await fetchVersionInfo();
     S.updateInfo=info;S.updateCheckedAt=Date.now();
-    if(isNewerVersion(info)){showUpdateModal(info);return info}
+    if(isNewerVersion(info)){
+      var dismissed="";try{dismissed=localStorage.getItem("update-dismissed")||""}catch(e){}
+      if(!manual&&dismissed===String(info.versionCode||info.version))return info;
+      showUpdateModal(info);return info}
     if(manual)toast("Você já está na versão mais recente (v"+APP_VERSION+"). ✅");
     return info;
   }catch(e){
@@ -997,7 +1000,11 @@ function showUpdateModal(info){
     : '<button class="btn block" onclick="reloadForUpdate()">🔄 Atualizar agora</button><p class="muted" style="line-height:1.55;font-size:13px">A página recarrega já na versão nova, sem perder seu login.</p>';
   openModal("<h3>🎉 Nova versão disponível</h3>"+
     '<p style="line-height:1.55">Saiu a <strong>versão '+esc(info.version||"")+"</strong> do Juventude. Você está na v"+APP_VERSION+".</p>"+notes+action+
-    '<div class="row-actions"><button class="btn ghost" onclick="closeModal()">Agora não</button></div>');
+     '<div class="row-actions"><button class="btn ghost" onclick="dismissUpdate()">Agora não</button></div>');
+}
+function dismissUpdate(){
+  try{var i=S.updateInfo;if(i)localStorage.setItem("update-dismissed",String(i.versionCode||i.version))}catch(e){}
+  closeModal();
 }
 function downloadUpdate(){
   var url=S.updateInfo&&S.updateInfo.apkUrl;
@@ -6041,60 +6048,6 @@ window.addEventListener("online",function(){
 setTimeout(function(){checkForUpdate(false)},2500);
 </script>
 
-<script>
-/* UPDATE_NOTIFY_V1 juventude v3.0 */
-(function(){
- var APP="Juventude", CUR="3.4", CODE=25, URL="https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
- var shownFor="", checking=false;
- function newer(info){ if(!info) return false; var c=parseInt(info.versionCode,10);
-   if(!isNaN(c)&&c>0) return c>CODE;
-   var pa=String(info.version||"0").split("."), pb=CUR.split(".");
-   for(var i=0;i<Math.max(pa.length,pb.length);i++){var d=(parseInt(pa[i],10)||0)-(parseInt(pb[i],10)||0); if(d) return d>0;} return false; }
- function bridge(){ return window.AndroidDB||window.AndroidJuventude||window.AndroidBancada||window.AndroidPBOnorio||null; }
- function nativeNotify(info){
-   var key="update-notified-"+APP+"-"+(info.version||info.versionCode);
-   try{ if(localStorage.getItem(key)) return; localStorage.setItem(key,"1"); }catch(e){}
-   var title="🔔 Atualização do "+APP, body="Saiu a versão "+(info.version||"")+". Toque para baixar e instalar por cima.";
-   var b=bridge();
-   try{ if(b&&b.notify){ b.notify(title,body,"update-"+APP+"-"+(info.version||"")); return; } }catch(e){}
-   try{ if(window.Notification&&Notification.permission==="granted") new Notification(title,{body:body,tag:"update-"+APP}); }catch(e){}
- }
- function show(info){
-   if(shownFor===String(info.version||info.versionCode)) return;
-   shownFor=String(info.version||info.versionCode);
-   nativeNotify(info);
-   var old=document.getElementById("update-notify-banner"); if(old) old.remove();
-   var android=!!bridge();
-   var d=document.createElement("div"); d.id="update-notify-banner"; d.setAttribute("role","alert");
-   d.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483647;background:#111827;color:#fff;border:2px solid #f59e0b;border-radius:16px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.45);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto";
-   var notes=String(info.notes||"Nova versão disponível.").replace(/[<>&]/g,"");
-   d.innerHTML='<b style="display:block;font-size:16px;margin-bottom:4px">🔔 Atualização disponível: '+APP+' '+String(info.version||"").replace(/[<>&]/g,"")+'</b>'
-     +'<div style="font-size:13px;line-height:1.45;opacity:.92;margin-bottom:12px">'+notes+' Você está na v'+CUR+'.</div>'
-     +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
-     +'<button id="update-notify-go" style="background:#f59e0b;color:#111;border:0;border-radius:10px;padding:11px 16px;font-weight:700;font-size:14px;cursor:pointer">'+(android?"⬇ Baixar atualização":"🔄 Atualizar agora")+'</button>'
-     +'<button id="update-notify-later" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:10px;padding:11px 14px;font-size:14px;cursor:pointer">Agora não</button></div>';
-   document.body.appendChild(d);
-   document.getElementById("update-notify-later").onclick=function(){ d.remove(); };
-   document.getElementById("update-notify-go").onclick=function(){
-     var url=info.apkUrl||info.url;
-     if(android&&url){ var b=bridge(); try{ if(b&&b.openExternal){b.openExternal(url);return;} }catch(e){} window.open(url,"_blank"); }
-     else { try{var u=new URL(location.href);u.searchParams.set("v",String(info.version||Date.now()));location.href=u.toString();}catch(e){location.reload();} }
-   };
- }
- function check(){
-   if(checking||navigator.onLine===false) return; checking=true;
-   fetch(URL+"?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json();})
-     .then(function(info){ if(newer(info)) show(info); })
-     .catch(function(){}).finally(function(){checking=false;});
- }
- window.__checkAppUpdateNotify=check;
- setTimeout(check,1800);
- setInterval(check,5*60*1000);
- document.addEventListener("visibilitychange",function(){ if(!document.hidden) check(); });
- window.addEventListener("focus",check);
- window.addEventListener("online",check);
-})();
-</script>
 
 <script>
 /* AUTH_PAGES_V1 juventude: login e cadastro separados #/entrar e #/cadastro */
