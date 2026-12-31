@@ -1,6 +1,6 @@
 {
- "version": "3.5",
- "versionCode": 26,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.5-juventude-uncao-do-espirito.apk",
- "notes": "Agora aviso novo e escala de culto nova (ou editada) geram notificação no celular, mesmo com o app fechado. Toque na notificação abre Avisos ou a Escala. Quem publica não recebe a própria notificação."
+ "version": "3.6",
+ "versionCode": 27,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.6-juventude-uncao-do-espirito.apk",
+ "notes": "Aviso com chave Pix agora tem botão Pagar com Pix e QR Code: tocar copia o código (sem valor, você digita integral ou metade) e abre seu banco para colar em Pix copia e cola."
 }

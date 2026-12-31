@@ -612,8 +612,8 @@ html[data-theme="santidade"] .studio-hero{background:radial-gradient(420px 260px
 /* ================= Configuração ================= */
 var SUPABASE_URL = "https://skypwydhxqdgdhhrgvaz.supabase.co";
 var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNreXB3eWRoeHFkZ2RoaHJndmF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4NDk4NzEsImV4cCI6MjA5NDQyNTg3MX0.11jYdaDICvd970LkYS0-h5vBPzNx0DZgyPqInkxneV4";
-var APP_VERSION = "3.5";
-var APP_VERSION_CODE = 26;
+var APP_VERSION = "3.6";
+var APP_VERSION_CODE = 27;
 var UPDATE_CHECK_URL = "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
 var ROLES = {lider:"Líder",secretario:"Secretário(a)",tesoureiro:"Tesoureiro(a)",regente:"Regente",musico:"Músico(a)",membro:"Membro"};
 var MINISTERIOS = ["Louvor / Música","Regência","Intercessão","Recepção","Mídia / Som","Dança / Coreografia","Teatro","Evangelismo","Outro"];
@@ -1920,11 +1920,163 @@ function viewHome(){
   }
   return html;
 }
+
+/* ===== Pix nos avisos (v3.6): tocar na chave/botão copia o Pix
+   copia e cola (SEM valor — a pessoa digita integral ou metade no
+   banco) e abre os bancos instalados (Android) ou orienta colar
+   no banco (web/iPhone). QR para pagar de outro aparelho. ===== */
+// QR byte mode, EC M, versions 1-10 (compact encoder)
+var QR_EC_M=[10,16,26,18,24,16,18,22,22,26], QR_BLK_M=[1,1,1,2,2,4,4,4,5,5];
+var QR_ALIGN=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+var QR_REM=[0,7,7,7,7,7,0,0,0,0];
+function qrRawModules(v){var r=(16*v+128)*v+64; if(v>=2){var na=Math.floor(v/7)+2; r-=(25*na-10)*na-55; if(v>=7)r-=36;} return r;}
+function qrDataCodewords(v){return Math.floor(qrRawModules(v)/8)-QR_EC_M[v-1]*QR_BLK_M[v-1];}
+function qrRsDivisor(deg){var r=[];for(var i=0;i<deg-1;i++)r.push(0);r.push(1);var root=1;
+ for(var i=0;i<deg;i++){for(var j=0;j<r.length;j++){r[j]=qrGfMul(r[j],root); if(j+1<r.length)r[j]^=r[j+1];} root=qrGfMul(root,2);} return r;}
+function qrGfMul(x,y){var z=0;for(var i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D); if(((y>>>i)&1)!==0)z^=x;}return z&0xFF;}
+function qrRsRem(data,div){var r=div.map(function(){return 0}); data.forEach(function(b){var f=b^r.shift(); r.push(0); div.forEach(function(c,i){r[i]^=qrGfMul(c,f)});}); return r;}
+function qrEncodeBytes(bytes){
+ var v=0; for(var i=1;i<=10;i++){var cap=qrDataCodewords(i)*8; var need=4+(i<=9?8:16)+bytes.length*8; if(need<=cap){v=i;break;}}
+ if(!v)return null;
+ var bits=[]; function push(val,len){for(var i=len-1;i>=0;i--)bits.push((val>>>i)&1);}
+ push(4,4); push(bytes.length, v<=9?8:16); bytes.forEach(function(b){push(b,8)});
+ var capBits=qrDataCodewords(v)*8;
+ push(0,Math.min(4,capBits-bits.length));
+ while(bits.length%8)bits.push(0);
+ for(var pad=0xEC;bits.length<capBits;pad^=0xEC^0x11)push(pad,8);
+ var data=[]; for(var i=0;i<bits.length;i+=8){var b=0;for(var j=0;j<8;j++)b=(b<<1)|bits[i+j];data.push(b);}
+ // blocks
+ var nb=QR_BLK_M[v-1], ecLen=QR_EC_M[v-1], total=Math.floor(qrRawModules(v)/8);
+ var shortLen=Math.floor(total/nb), longCount=total%nb, div=qrRsDivisor(ecLen), blocks=[], k=0;
+ for(var i=0;i<nb;i++){var datLen=shortLen-ecLen+(i>=nb-longCount?1:0); var blk=data.slice(k,k+datLen); k+=datLen;
+   var ecc=qrRsRem(blk,div); if(i<nb-longCount)blk.push(0); blocks.push(blk.concat(ecc));}
+ var result=[]; for(var i=0;i<blocks[0].length;i++)blocks.forEach(function(blk,j){ if(i!==shortLen-ecLen||j>=nb-longCount)result.push(blk[i]);});
+ return {version:v, codewords:result};
+}
+function qrMatrix(text, forceMask){
+ var bytes=[]; for(var i=0;i<text.length;i++){var c=text.charCodeAt(i); if(c<128)bytes.push(c); else {var e=unescape(encodeURIComponent(text[i])); for(var j=0;j<e.length;j++)bytes.push(e.charCodeAt(j));}}
+ var enc=qrEncodeBytes(bytes); if(!enc)return null;
+ var v=enc.version, size=v*4+17, mod=[], fn=[];
+ for(var y=0;y<size;y++){mod.push(new Array(size).fill(false)); fn.push(new Array(size).fill(false));}
+ function set(x,y,val){ if(x>=0&&x<size&&y>=0&&y<size){mod[y][x]=!!val; fn[y][x]=true;} }
+ // timing
+ for(var i=0;i<size;i++){set(6,i,i%2===0); set(i,6,i%2===0);}
+ // finders
+ function finder(x,y){for(var dy=-4;dy<=4;dy++)for(var dx=-4;dx<=4;dx++){var d=Math.max(Math.abs(dx),Math.abs(dy)); set(x+dx,y+dy,d!==2&&d!==4);}}
+ finder(3,3); finder(size-4,3); finder(3,size-4);
+ // alignment
+ var pos=QR_ALIGN[v-1];
+ pos.forEach(function(y){pos.forEach(function(x){
+   if(!((x===pos[0]&&y===pos[0])||(x===pos[0]&&y===pos[pos.length-1])||(x===pos[pos.length-1]&&y===pos[0]))){
+     for(var dy=-2;dy<=2;dy++)for(var dx=-2;dx<=2;dx++)set(x+dx,y+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);
+   }});});
+ // reserve format + version
+ for(var i=0;i<9;i++){set(8,i,true); set(i,8,true);}
+ for(var i=0;i<8;i++){set(size-1-i,8,true); set(8,size-1-i,true);}
+ set(8,size-8,true);
+ if(v>=7){for(var i=0;i<18;i++){set(size-11+i%3,Math.floor(i/3),true); set(Math.floor(i/3),size-11+i%3,true);}}
+ // data bits
+ var bits=[]; enc.codewords.forEach(function(b){for(var i=7;i>=0;i--)bits.push((b>>>i)&1);});
+ for(var i=0;i<QR_REM[v-1];i++)bits.push(0);
+ var bi=0;
+ for(var right=size-1;right>=1;right-=2){ if(right===6)right=5;
+   for(var vert=0;vert<size;vert++){ for(var j=0;j<2;j++){ var x=right-j;
+     var upward=((right+1)&2)===0; var y=upward?size-1-vert:vert;
+     if(!fn[y][x]){mod[y][x]=bi<bits.length&&bits[bi]===1; bi++;}
+   }}}
+ function applyMask(m){ for(var y=0;y<size;y++)for(var x=0;x<size;x++){ if(fn[y][x])continue; var inv=false;
+   switch(m){case 0:inv=(x+y)%2===0;break;case 1:inv=y%2===0;break;case 2:inv=x%3===0;break;
+   case 3:inv=(x+y)%3===0;break;case 4:inv=(Math.floor(x/3)+Math.floor(y/2))%2===0;break;
+   case 5:inv=(x*y)%2+(x*y)%3===0;break;case 6:inv=((x*y)%2+(x*y)%3)%2===0;break;
+   case 7:inv=((x+y)%2+(x*y)%3)%2===0;break;}
+   if(inv)mod[y][x]=!mod[y][x]; } }
+ function drawFormat(m){ var data=m; /* EC M = 00 */ var rem=data;
+   for(var i=0;i<10;i++)rem=(rem<<1)^((rem>>>9)*0x537);
+   var bitsF=((data<<10)|rem)^0x5412;
+   function bit(i){return ((bitsF>>>i)&1)!==0;}
+   for(var i=0;i<=5;i++)set(8,i,bit(i));
+   set(8,7,bit(6)); set(8,8,bit(7)); set(7,8,bit(8));
+   for(var i=9;i<15;i++)set(14-i,8,bit(i));
+   for(var i=0;i<8;i++)set(size-1-i,8,bit(i));
+   for(var i=8;i<15;i++)set(8,size-15+i,bit(i));
+   set(8,size-8,true);
+   if(v>=7){ var rem2=v; for(var i=0;i<12;i++)rem2=(rem2<<1)^((rem2>>>11)*0x1F25);
+     var bitsV=(v<<12)|rem2;
+     for(var i=0;i<18;i++){var b=((bitsV>>>i)&1)!==0; set(size-11+i%3,Math.floor(i/3),b); set(Math.floor(i/3),size-11+i%3,b);} }
+ }
+ function penalty(){ var s=0;
+   // runs
+   for(var y=0;y<size;y++){var run=1,col=mod[y][0]; for(var x=1;x<=size;x++){ if(x<size&&mod[y][x]===col)run++; else {if(run>=5)s+=run-2; if(x<size){col=mod[y][x];run=1;}}}}
+   for(var x=0;x<size;x++){var run=1,col=mod[0][x]; for(var y=1;y<=size;y++){ if(y<size&&mod[y][x]===col)run++; else {if(run>=5)s+=run-2; if(y<size){col=mod[y][x];run=1;}}}}
+   for(var y=0;y<size-1;y++)for(var x=0;x<size-1;x++){var c=mod[y][x]; if(c===mod[y][x+1]&&c===mod[y+1][x]&&c===mod[y+1][x+1])s+=3;}
+   // finder-like
+   function finderPen(line){var p=0; for(var i=0;i+7<=line.length;i++){var pat=[1,0,1,1,1,0,1].every(function(b,j){return line[i+j]===(b===1)}); if(!pat)continue;
+     var before=i>=4&&line.slice(i-4,i).every(function(b){return !b});
+     var after=i+11<=line.length&&line.slice(i+7,i+11).every(function(b){return !b});
+     if(before||after)p+=40;} return p;}
+   for(var y=0;y<size;y++)s+=finderPen(mod[y]);
+   for(var x=0;x<size;x++)s+=finderPen(mod.map(function(r){return r[x]}));
+   var dark=0; mod.forEach(function(r){r.forEach(function(c){if(c)dark++})});
+   var total=size*size, k=Math.floor((Math.abs(dark*20-total*10)+total-1)/total)-1; s+=Math.max(0,k)*10;
+   return s; }
+ var best=null,bestScore=1e18;
+ var masks=forceMask!=null?[forceMask]:[0,1,2,3,4,5,6,7];
+ // need copy base
+ var base=mod.map(function(r){return r.slice()});
+ masks.forEach(function(m){ mod=base.map(function(r){return r.slice()}); applyMask(m); drawFormat(m);
+   var sc=penalty(); if(sc<bestScore){bestScore=sc; best={mask:m,modules:mod.map(function(r){return r.slice()})};} });
+ return {version:v,size:size,mask:best.mask,modules:best.modules};
+}
+
+
+function pixCrc16(str){var c=0xFFFF;for(var i=0;i<str.length;i++){c^=str.charCodeAt(i)<<8;for(var j=0;j<8;j++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF;}
+ return ("0000"+c.toString(16).toUpperCase()).slice(-4);}
+function pixPayload(key){
+ function f(id,val){return id+("0"+val.length).slice(-2)+val;}
+ var mai=f("00","br.gov.bcb.pix")+f("01",key);
+ var p=f("00","01")+f("26",mai)+f("52","0000")+f("53","986")+f("58","BR")+f("59","JUVENTUDE")+f("60","COLORADO")+f("62",f("05","***"))+"6304";
+ return p+pixCrc16(p);
+}
+function pixDetect(text){
+ var t=String(text||""); if(!/pix/i.test(t))return null;
+ var m=t.match(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/);
+ if(m)return m[0].toLowerCase();
+ m=t.match(/[\w.+-]+@[\w-]+\.[\w.]+/); if(m)return m[0].toLowerCase();
+ m=t.match(/\d{3}\.\d{3}\.\d{3}-\d{2}/); if(m)return m[0].replace(/\D/g,"");
+ m=t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/); if(m)return m[0].replace(/\D/g,"");
+ m=t.match(/\+55\s?\(?\d{2}\)?\s?9?\d{4}-?\d{4}/); if(m)return "+"+m[0].replace(/\D/g,"");
+ m=t.match(/(?:chave\s*pix|pix)[^\d]{0,20}(\d{11}|\d{14})\b/i); if(m)return m[1];
+ return null;
+}
+var _pixPayloads={};
+function pixBox(a){
+ var key=pixDetect((a.title||"")+" "+(a.body||"")); if(!key)return "";
+ var payload=pixPayload(key); _pixPayloads[a.id]=payload;
+ var qr=qrMatrix(payload), svg="";
+ if(qr){var n=qr.size,cell=6,dim=(n+8)*cell,rects="";
+   qr.modules.forEach(function(row,y){row.forEach(function(c,x){if(c)rects+='<rect x="'+((x+4)*cell)+'" y="'+((y+4)*cell)+'" width="'+cell+'" height="'+cell+'"/>';});});
+   svg='<svg width="168" height="168" viewBox="0 0 '+dim+' '+dim+'" style="background:#fff;border-radius:12px;flex:none" role="img" aria-label="QR Code Pix"><g fill="#111">'+rects+'</g></svg>';}
+ return '<div style="margin-top:12px;background:#e8f7f4;border:1.5px solid #32bcad;border-radius:16px;padding:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+svg+
+  '<div style="flex:1;min-width:180px"><div style="font-weight:800;color:#0b6e63">💠 Pagar com Pix</div>'+
+  '<div class="small" style="color:#33415e;margin:4px 0 10px;line-height:1.5">Toque no botão: o código é copiado e seu banco abre. No banco, escolha <strong>Pix copia e cola</strong>, cole e digite o valor (integral ou metade).</div>'+
+  '<button class="btn block" style="background:#32bcad;color:#fff" onclick="openPix(\''+a.id+'\')">Pagar com Pix — abrir meu banco</button></div></div>';
+}
+function openPix(id){
+ var payload=_pixPayloads[id]; if(!payload){toast("Não achei a chave Pix neste aviso.");return;}
+ function copied(){toast("Pix copiado! ✅ No seu banco: Pix copia e cola → cole o código e digite o valor.");}
+ if(window.AndroidJuventude&&AndroidJuventude.openPixBank){
+   try{AndroidJuventude.openPixBank(payload);copied();return;}catch(e){}
+ }
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(payload).then(copied).catch(function(){fallbackCopy(payload);copied();});
+ else{fallbackCopy(payload);copied();}
+}
+
 function announcementCard(a){
   return '<div class="card">'+(a.pinned?'<span class="badge pin">📌 Importante</span> ':"")+
   "<h3 style=\"margin-top:6px\">"+esc(a.title)+"</h3>"+
   (a.image_url?'<img src="'+esc(a.image_url)+'" alt="" style="width:100%;border-radius:13px;margin:6px 0 10px" onerror="this.remove()">':"")+
   '<p style="margin:0;line-height:1.6;color:#33415e;white-space:pre-wrap">'+esc(a.body||"")+"</p>"+
+  pixBox(a)+
   '<div class="small muted" style="margin-top:10px">'+esc((S.profileMap[a.created_by]||{}).full_name||"Liderança")+" • "+fmtDate(a.created_at)+"</div>"+
   (canAnnounce()?'<div class="row-actions"><button class="btn small ghost" onclick="editAnnouncement(\''+a.id+'\')">Editar</button><button class="btn small danger" onclick="deleteAnnouncement(\''+a.id+'\')">Excluir</button></div>':"")+
   "</div>";
