@@ -1,6 +1,6 @@
 {
- "version": "3.3",
- "versionCode": 24,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.3-juventude-uncao-do-espirito.apk",
- "notes": "Chat e rádio PTT igual WhatsApp: notificações de mensagens novas e transmissões mesmo com o app fechado ou a tela apagada, sem precisar abrir o app."
+ "version": "3.4",
+ "versionCode": 25,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.4-juventude-uncao-do-espirito.apk",
+ "notes": "Botão voltar do Android corrigido: agora ele volta para a página anterior (da conversa para a lista de chats, do capítulo da Bíblia para o anterior) em vez de sair do aplicativo. Só sai na tela inicial."
 }

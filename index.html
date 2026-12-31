@@ -612,8 +612,8 @@ html[data-theme="santidade"] .studio-hero{background:radial-gradient(420px 260px
 /* ================= Configuração ================= */
 var SUPABASE_URL = "https://skypwydhxqdgdhhrgvaz.supabase.co";
 var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNreXB3eWRoeHFkZ2RoaHJndmF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4NDk4NzEsImV4cCI6MjA5NDQyNTg3MX0.11jYdaDICvd970LkYS0-h5vBPzNx0DZgyPqInkxneV4";
-var APP_VERSION = "3.3";
-var APP_VERSION_CODE = 24;
+var APP_VERSION = "3.4";
+var APP_VERSION_CODE = 25;
 var UPDATE_CHECK_URL = "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
 var ROLES = {lider:"Líder",secretario:"Secretário(a)",tesoureiro:"Tesoureiro(a)",regente:"Regente",musico:"Músico(a)",membro:"Membro"};
 var MINISTERIOS = ["Louvor / Música","Regência","Intercessão","Recepção","Mídia / Som","Dança / Coreografia","Teatro","Evangelismo","Outro"];
@@ -928,8 +928,9 @@ var logoImage=null;(function(){var i=new Image();i.onload=function(){logoImage=i
 function openModal(html){
   $("modal-root").innerHTML='<div class="modal-bg" id="modal-bg"><div class="modal" role="dialog" aria-modal="true"><button class="x" onclick="closeModal()" aria-label="Fechar">✕</button>'+html+"</div></div>";
   $("modal-bg").addEventListener("click",function(e){if(e.target.id==="modal-bg")closeModal()});
+  navRecord();
 }
-function closeModal(){$("modal-root").innerHTML=""}
+function closeModal(){$("modal-root").innerHTML="";navRecord()}
 function confirmModal(title,text,btnLabel,onYes){
   openModal("<h3>"+esc(title)+'</h3><p class="muted" style="line-height:1.55">'+esc(text)+'</p><div class="row-actions"><button class="btn danger" id="cf-yes">'+esc(btnLabel)+'</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
   $("cf-yes").onclick=async function(){closeModal();try{await onYes()}catch(e){toast(friendlyError(e))}};
@@ -1251,6 +1252,7 @@ function showPending(){
   }
 }
 async function doLogout(){
+  navReset();
   sessionGen++;
   stopTimers();
   stopChatPolling();
@@ -1493,7 +1495,7 @@ function processPendingNotificationOpen(){
 }
 function openApprovals(){
   S.view="mais";S.maisView="aprovacoes";S.chatConv=null;
-  renderView();window.scrollTo(0,0);
+  renderView();window.scrollTo(0,0);navRecord();
 }
 function checkNewMembers(){
   if(!isLeader()){renderMemberAlerts();return}
@@ -1626,8 +1628,9 @@ function renderApp(){
   '<button class="avatarbtn" onclick="openPerfil()" aria-label="Meu perfil">'+avatarHTML(S.profile,"sm")+"</button>"+
   '</div></header><div class="wrap" id="wrap"></div></div></div>';
   renderView();
+  navInit();
 }
-function openPerfil(){S.view="mais";S.maisView="perfil";S.chatConv=null;renderView();window.scrollTo(0,0)}
+function openPerfil(){S.view="mais";S.maisView="perfil";S.chatConv=null;renderView();window.scrollTo(0,0);navRecord()}
 function go(view){
   if(view!=="radio")stopRadioPolling();
   if(view!=="chat"){cancelVoiceRecording(true);stopChatPolling()}
@@ -1637,7 +1640,122 @@ function go(view){
   if(view!=="chat")S.chatConv=null;
   renderView();
   window.scrollTo(0,0);
+  navRecord();
 }
+/* ================= Botão voltar (Android e web) — v3.4 =================
+   A navegação interna é SPA (troca de tela sem mudar a URL), então o
+   histórico do WebView/navegador não tinha passos e o botão voltar do
+   Android saía do app de qualquer tela. Agora cada tela vira um
+   descritor numa pilha própria (fonte da verdade) espelhada no
+   history via pushState quando o ambiente permite (no file:// do
+   WebView pode falhar; aí a pilha própria manda e o Android chama
+   window.__appBack()). Voltar = um passo na pilha: conversa -> lista
+   de chats -> home; capítulo -> capítulo anterior; modal -> fecha o
+   modal. Na home (índice 0) __appBack retorna 0 e o Android sai.
+   Login/cadastro/pendente/recuperação nunca entram na pilha: sem a
+   tela do app (wrap) ou sem membro aprovado, nada é registrado e
+   __appBack retorna 0; ao sair (logout) a pilha é zerada. */
+var navEntries=[],navIdx=-1,navRestoring=false,navHistOk=false,navOwner=null;
+function navInApp(){return !!($("wrap")&&S.user&&S.profile&&S.profile.status==="approved")}
+function navDesc(){
+  var mr=$("modal-root");
+  return {view:S.view||"home",maisView:S.maisView||null,
+    chatConv:(S.chatConv&&S.chatConv.id)||null,
+    bibleBook:S.view==="biblia"?S.bible.book:null,
+    bibleChapter:S.view==="biblia"?S.bible.chapter:null,
+    bibleTab:S.view==="biblia"?S.bible.tab:null,
+    modal:!!(mr&&mr.innerHTML)};
+}
+function navEq(a,b){return !!a&&!!b&&a.view===b.view&&a.maisView===b.maisView&&a.chatConv===b.chatConv&&a.bibleBook===b.bibleBook&&a.bibleChapter===b.bibleChapter&&a.bibleTab===b.bibleTab&&a.modal===b.modal}
+function navHistPush(){try{history.pushState({jueNav:navIdx},"");navHistOk=true}catch(e){navHistOk=false}}
+function navHistReplace(){try{history.replaceState({jueNav:navIdx},"");navHistOk=true}catch(e){navHistOk=false}}
+function navReset(){navEntries=[];navIdx=-1;navOwner=null}
+function navInit(){
+  if(!navInApp())return;
+  if(navOwner===S.user.id&&navEntries.length){navHistReplace();return}
+  navOwner=S.user.id;
+  var d0=navDesc();d0.modal=false;
+  navEntries=[d0];navIdx=0;
+  navHistReplace();
+}
+function navRecord(){
+  if(typeof navEntries==="undefined"||navRestoring||!navInApp())return;
+  if(!navEntries.length||navOwner!==S.user.id){navInit();return}
+  var d=navDesc();
+  if(navEq(d,navEntries[navIdx]))return;
+  if(navIdx>0&&navEq(d,navEntries[navIdx-1])){
+    /* Botão interno de voltar (seta da conversa, maisBack, fechar
+       modal): a tela anterior já está na tela; só desce um passo na
+       pilha, sem duplicar entrada. */
+    navIdx--;
+    if(navHistOk){try{history.back()}catch(e){navHistOk=false}}
+    return;
+  }
+  navEntries=navEntries.slice(0,navIdx+1);
+  navEntries.push(d);navIdx++;
+  navHistPush();
+}
+function navRestore(d){
+  if(!d||!navInApp())return;
+  navRestoring=true;
+  try{
+    var mr=$("modal-root");
+    if(mr&&mr.innerHTML)mr.innerHTML="";
+    if(d.modal)d.modal=false; /* conteúdo de modal não é restaurável */
+    var cur=navDesc();
+    if(cur.view===d.view&&cur.maisView===d.maisView&&cur.chatConv===d.chatConv&&
+       cur.bibleBook===d.bibleBook&&cur.bibleChapter===d.bibleChapter&&cur.bibleTab===d.bibleTab){
+      navRestoring=false;return; /* só fechou o modal: mantém tela, rascunho e rolagem */
+    }
+    if(d.chatConv){
+      if(S.view==="chat"&&S.chatConv&&S.chatConv.id===d.chatConv)renderView();
+      else openConv(d.chatConv); /* carrega mensagens e religa o polling uma vez */
+    }else{
+      if(d.view!=="radio")stopRadioPolling();
+      if(d.view!=="chat"){cancelVoiceRecording(true);stopChatPolling()}
+      stopAudio();
+      var wasConv=!!S.chatConv;
+      S.chatConv=null;S.view=d.view;S.maisView=d.maisView;
+      if(d.view==="biblia"&&d.bibleBook){
+        if(S.bible.book!==d.bibleBook||S.bible.chapter!==d.bibleChapter)S.bible.verses=[];
+        S.bible.book=d.bibleBook;S.bible.chapter=d.bibleChapter||1;
+        if(d.bibleTab)S.bible.tab=d.bibleTab;
+      }
+      renderView();window.scrollTo(0,0);
+      if(d.view==="biblia"&&S.bible.tab==="ler"&&!S.bible.loading)loadChapter();
+      if(d.view==="chat"&&wasConv){
+        var sig=chatMetaSignature();
+        loadConversations().then(function(){
+          updateNavBadge();
+          if(S.view==="chat"&&!S.chatConv&&chatMetaSignature()!==sig)renderView();
+        }).catch(function(){});
+      }
+    }
+  }catch(e){}
+  navRestoring=false;
+}
+window.__appBack=function(){
+  var mr=$("modal-root");
+  if(!navInApp()){
+    if(mr&&mr.innerHTML){mr.innerHTML="";return 1}
+    return 0;
+  }
+  if(!navEntries.length||navOwner!==S.user.id){navInit();return 0}
+  if(mr&&mr.innerHTML&&!(navEntries[navIdx]&&navEntries[navIdx].modal)){mr.innerHTML="";return 1}
+  if(navIdx<=0)return 0;
+  if(navHistOk){try{history.back();return 1}catch(e){navHistOk=false}}
+  navIdx--;navRestore(navEntries[navIdx]);return 1;
+};
+window.addEventListener("popstate",function(e){
+  if(!navInApp()||!navEntries.length)return;
+  var st=e&&e.state;
+  var target=(st&&typeof st.jueNav==="number")?st.jueNav:navIdx-1;
+  if(target<0||target>=navEntries.length)return;
+  navIdx=target;
+  if(navEq(navDesc(),navEntries[navIdx]))return; /* já estamos nela (botão interno) */
+  navRestore(navEntries[navIdx]);
+});
+
 function updateNavBadge(){
   var b=$("badge-chat");
   if(b){
@@ -2178,6 +2296,7 @@ async function openConv(cid){
   S.chatReads=cache?cache.reads:[];
   S._chatIdle=0;
   renderView();
+  navRecord();
   if(cache&&cache.loaded){
     var box=$("msgs");
     if(box){box.innerHTML=messagesHTML();window.scrollTo(0,document.body.scrollHeight)}
@@ -2191,6 +2310,7 @@ function closeConv(){
   stopAudio();
   S.chatConv=null;
   renderView();
+  navRecord();
   var sig=chatMetaSignature();
   loadConversations().then(function(){
     updateNavBadge();
@@ -3635,16 +3755,16 @@ function bibleTextHTML(){
 }
 function bindBiblia(){
   var book=$("bible-book"),chap=$("bible-chapter");
-  if(book)book.onchange=function(){S.bible.book=book.value;S.bible.chapter=1;renderView();loadChapter()};
-  if(chap)chap.onchange=function(){S.bible.chapter=Number(chap.value);loadChapter()};
+  if(book)book.onchange=function(){S.bible.book=book.value;S.bible.chapter=1;renderView();loadChapter();navRecord()};
+  if(chap)chap.onchange=function(){S.bible.chapter=Number(chap.value);loadChapter();navRecord()};
   if(S.bible.tab==="ler"&&!S.bible.verses.length&&!S.bible.loading)loadChapter();
 }
-function bibleTab(t){S.bible.tab=t;renderView()}
+function bibleTab(t){S.bible.tab=t;renderView();navRecord()}
 function bibleStep(d){
   var info=bookInfo(S.bible.book);
   var n=S.bible.chapter+d;
   if(n<1||n>info[2])return;
-  S.bible.chapter=n;renderView();loadChapter();window.scrollTo(0,0);
+  S.bible.chapter=n;renderView();loadChapter();window.scrollTo(0,0);navRecord();
 }
 async function loadChapter(force){
   var b=S.bible;
@@ -5351,8 +5471,8 @@ async function museAnswer(q){
 function menuItem(view,ic,title,sub,badge){
   return '<button class="menu-item" onclick="openMais(\''+view+'\')"><span class="ic">'+icon(ic)+'</span><span class="grow"><strong>'+esc(title)+"</strong><small>"+esc(sub)+"</small></span>"+(badge?'<span class="unread">'+badge+"</span>":"")+'<span class="chev">›</span></button>';
 }
-function openMais(v){S.maisView=v;renderView();window.scrollTo(0,0)}
-function openMaisFromHome(v){S.view="mais";S.maisView=v;S.chatConv=null;renderView();window.scrollTo(0,0)}
+function openMais(v){S.maisView=v;renderView();window.scrollTo(0,0);navRecord()}
+function openMaisFromHome(v){S.view="mais";S.maisView=v;S.chatConv=null;renderView();window.scrollTo(0,0);navRecord()}
 function maisBack(title,sub){
   return '<div class="chat-head"><button class="backbtn" onclick="openMais(null)" aria-label="Voltar">'+icon("back")+'</button><div class="grow"><strong style="font-size:21px" class="serif">'+esc(title)+"</strong>"+(sub?"<small>"+esc(sub)+"</small>":"")+"</div></div>";
 }
@@ -5707,7 +5827,7 @@ setTimeout(function(){checkForUpdate(false)},2500);
 <script>
 /* UPDATE_NOTIFY_V1 juventude v3.0 */
 (function(){
- var APP="Juventude", CUR="3.3", CODE=24, URL="https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
+ var APP="Juventude", CUR="3.4", CODE=25, URL="https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
  var shownFor="", checking=false;
  function newer(info){ if(!info) return false; var c=parseInt(info.versionCode,10);
    if(!isNaN(c)&&c>0) return c>CODE;
