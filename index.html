@@ -612,8 +612,8 @@ html[data-theme="santidade"] .studio-hero{background:radial-gradient(420px 260px
 /* ================= Configuração ================= */
 var SUPABASE_URL = "https://skypwydhxqdgdhhrgvaz.supabase.co";
 var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNreXB3eWRoeHFkZ2RoaHJndmF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4NDk4NzEsImV4cCI6MjA5NDQyNTg3MX0.11jYdaDICvd970LkYS0-h5vBPzNx0DZgyPqInkxneV4";
-var APP_VERSION = "3.4";
-var APP_VERSION_CODE = 25;
+var APP_VERSION = "3.5";
+var APP_VERSION_CODE = 26;
 var UPDATE_CHECK_URL = "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
 var ROLES = {lider:"Líder",secretario:"Secretário(a)",tesoureiro:"Tesoureiro(a)",regente:"Regente",musico:"Músico(a)",membro:"Membro"};
 var MINISTERIOS = ["Louvor / Música","Regência","Intercessão","Recepção","Mídia / Som","Dança / Coreografia","Teatro","Evangelismo","Outro"];
@@ -1354,6 +1354,7 @@ async function loadAll(){
   if(S.profileMap[S.user.id])S.profile=S.profileMap[S.user.id];
   S.roleMap={};r[1].forEach(function(x){(S.roleMap[x.user_id]=S.roleMap[x.user_id]||[]).push(x.role)});
   S.announcements=r[2];S.dailyWords=r[3];S.scales=r[4];S.scaleHymns=r[5];S.hymns=r[6];S.finance=r[7];
+  if(_avisoEscalaSeen===null)_avisoEscalaSeen=_chavesAvisoEscala(S.announcements,S.scales,S.scaleHymns);
   await loadConversations();
 }
 async function loadConversations(){
@@ -1488,10 +1489,72 @@ function openRadioFromNotification(){
   if(!S.user||!S.profile||S.profile.status!=="approved"){pendingNotificationOpen={type:"radio"};return}
   go("radio");
 }
+function openViewFromNotification(tela){
+  if(!S.user||!S.profile||S.profile.status!=="approved"){pendingNotificationOpen={type:"view",id:tela};return}
+  loadAll().then(function(){
+    if(tela==="escala"){go("escala")}
+    else{S.view="mais";S.maisView="avisos";S.chatConv=null;renderView();window.scrollTo(0,0);navRecord()}
+  }).catch(function(){});
+}
 function processPendingNotificationOpen(){
   if(!pendingNotificationOpen)return;
   var p=pendingNotificationOpen;pendingNotificationOpen=null;
-  if(p.type==="chat")openChatFromNotification(p.id);else openRadioFromNotification();
+  if(p.type==="chat")openChatFromNotification(p.id);
+  else if(p.type==="view")openViewFromNotification(p.id);
+  else openRadioFromNotification();
+}
+/* Aviso/escala novos (v3.5): vigia announcements/scales a cada 30s e
+   notifica quem não publicou. No Android com app fechado quem avisa é
+   o serviço nativo (mesma regra); aqui cobre web/iPhone e app aberto.
+   A primeira leitura só semeia, sem notificar o histórico. A leitura
+   passa pela RLS: só membro aprovado enxerga aviso/escala. */
+var _avisoEscalaSeen=null;
+function _hashAvisoEscala(txt){var h=0;for(var i=0;i<txt.length;i++){h=((h<<5)-h+txt.charCodeAt(i))|0}return h}
+function _chavesAvisoEscala(avisos,escalas,hinos){
+  var out={},hinosPorEscala={};
+  (hinos||[]).forEach(function(h){hinosPorEscala[h.scale_id]=(hinosPorEscala[h.scale_id]||"")+h.title+";"});
+  (avisos||[]).forEach(function(a){out["a:"+a.id+":"+_hashAvisoEscala((a.title||"")+"|"+(a.body||"")+"|"+(a.updated_at||""))]=a});
+  (escalas||[]).forEach(function(e){out["s:"+e.id+":"+_hashAvisoEscala((e.scale_date||"")+"|"+(e.direction||"")+"|"+(e.preacher||"")+"|"+(e.offering_responsible||"")+"|"+(e.official_word||"")+"|"+(e.notes||"")+"|"+(hinosPorEscala[e.id]||""))]=e});
+  return out;
+}
+function systemNotifyAvisoEscala(tela,titulo,corpo){
+  if(typeof Notification!=="undefined"&&Notification.permission==="granted"){
+    try{
+      var n=new Notification(titulo,{body:String(corpo||"").slice(0,220),tag:"jue-"+tela});
+      n.onclick=function(){try{window.focus()}catch(e){} openViewFromNotification(tela);n.close()};
+    }catch(e){}
+  }
+  if(!document.hidden)toast(titulo+" — toque em "+(tela==="escala"?"Escala":"Mais › Avisos")+" para ver.");
+}
+async function checkAvisosEscala(){
+  if(!S.user||!S.profile||S.profile.status!=="approved")return;
+  var r=await Promise.all([
+    db.select("announcements","select=id,title,body,created_by,created_at,updated_at&order=created_at.desc&limit=20").catch(function(){return null}),
+    db.select("scales","select=id,scale_date,direction,preacher,offering_responsible,official_word,notes,created_by,created_at&order=created_at.desc&limit=20").catch(function(){return null}),
+    db.select("scale_hymns","select=scale_id,title,position&order=position.asc&limit=300").catch(function(){return null})
+  ]);
+  if(r[0]===null&&r[1]===null)return;
+  var chaves=_chavesAvisoEscala(r[0],r[1],r[2]);
+  if(_avisoEscalaSeen===null){_avisoEscalaSeen=chaves;return}
+  var androidFechado=document.hidden&&window.AndroidJuventude&&AndroidJuventude.startRadioService;
+  Object.keys(chaves).forEach(function(k){
+    if(_avisoEscalaSeen[k])return;
+    var item=chaves[k];
+    if(item.created_by===S.user.id)return;
+    if(androidFechado)return; /* serviço nativo já notificou */
+    if(k.indexOf("a:")===0){
+      var editado=item.updated_at&&item.created_at&&item.updated_at>item.created_at;
+      systemNotifyAvisoEscala("avisos",editado?"📢 Aviso atualizado":"📢 Novo aviso",
+        (item.title||"Aviso da juventude")+(item.body?" — "+item.body:""));
+    }else{
+      var d=(item.scale_date||"").split("-");
+      var corpo="Culto de "+(d.length===3?d[2]+"/"+d[1]+"/"+d[0]:item.scale_date);
+      if(item.direction)corpo+=" · Direção: "+item.direction;
+      if(item.preacher)corpo+=" · Pregador(a): "+item.preacher;
+      systemNotifyAvisoEscala("escala","🗓️ Escala de culto atualizada",corpo);
+    }
+  });
+  _avisoEscalaSeen=chaves;
 }
 function openApprovals(){
   S.view="mais";S.maisView="aprovacoes";S.chatConv=null;
@@ -1568,7 +1631,9 @@ function startPresence(){
   S.timers.push(setInterval(heartbeat,60000));
   var tick=0;
   S.timers.push(setInterval(async function(){
-    if(document.hidden||!S.user)return;
+    if(!S.user)return;
+    try{await checkAvisosEscala()}catch(e){}
+    if(document.hidden)return;
     tick++;
     try{
       await refreshProfilesAndCheck();
@@ -2967,7 +3032,7 @@ async function toggleRadioBackground(){
       await Notification.requestPermission();
   }catch(e){}
   syncBackgroundNotifications(true);
-  toast("Notificações ativas: chat e rádio avisam mesmo com o app fechado, igual WhatsApp. 🔔");
+  toast("Notificações ativas: chat, rádio, avisos e escala avisam mesmo com o app fechado, igual WhatsApp. 🔔");
   if(S.view==="radio")renderView();
 }
 function radioDiag(msg){

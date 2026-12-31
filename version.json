@@ -1,6 +1,6 @@
 {
- "version": "3.4",
- "versionCode": 25,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.4-juventude-uncao-do-espirito.apk",
- "notes": "Botão voltar do Android corrigido: agora ele volta para a página anterior (da conversa para a lista de chats, do capítulo da Bíblia para o anterior) em vez de sair do aplicativo. Só sai na tela inicial."
+ "version": "3.5",
+ "versionCode": 26,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.5-juventude-uncao-do-espirito.apk",
+ "notes": "Agora aviso novo e escala de culto nova (ou editada) geram notificação no celular, mesmo com o app fechado. Toque na notificação abre Avisos ou a Escala. Quem publica não recebe a própria notificação."
 }
