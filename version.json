@@ -1,6 +1,6 @@
 {
- "version": "3.8",
- "versionCode": 30,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.8-juventude-uncao-do-espirito.apk",
- "notes": "Tela inicial mais limpa: saiu o bloco do Repertório da Home (ele continua no botão do meio). E agora, quando um hino novo entra no repertório, chega notificação no celular."
+ "version": "3.9",
+ "versionCode": 31,
+ "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v3.9-juventude-uncao-do-espirito.apk",
+ "notes": "Novo Editor de vídeo estilo CapCut na área de criação: junte vídeos e fotos, corte, divida, coloque texto, adesivos, filtros, transições, música e sua voz, e exporte pronto para story, reels e grupo."
 }
