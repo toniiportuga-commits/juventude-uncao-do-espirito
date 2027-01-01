@@ -1,6 +1,1 @@
-{
- "version": "4.0",
- "versionCode": 32,
- "apkUrl": "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v4.0-juventude-uncao-do-espirito.apk",
- "notes": "Novo Editor de design estilo Canva na área de criação: modelos de culto, congresso Ancorados, aviso, versículo, aniversário e escala, textos, formas, ícones cristãos, fotos, camadas, fundo e paletas, salvar projeto e exportar PNG/JPG pronto para divulgar e enviar no grupo."
-}
+{"apkUrl":"https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/v4.1-juventude-uncao-do-espirito.apk","notes":"Novo Editor de PDF na área de criação: abra o cartaz em PDF e troque texto e foto mantendo o mesmo formato, tamanho e cores, com a fonte original quando der. Dá para apagar, adicionar texto/forma/adesivo/foto por cima e exportar o PDF editado ou PNG/JPG pronto para divulgar e enviar no grupo.","version":"4.1","versionCode":33}
