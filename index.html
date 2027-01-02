@@ -818,8 +818,8 @@ html[data-theme="santidade"] .studio-hero{background:radial-gradient(420px 260px
 /* ================= Configuração ================= */
 var SUPABASE_URL = "https://skypwydhxqdgdhhrgvaz.supabase.co";
 var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNreXB3eWRoeHFkZ2RoaHJndmF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4NDk4NzEsImV4cCI6MjA5NDQyNTg3MX0.11jYdaDICvd970LkYS0-h5vBPzNx0DZgyPqInkxneV4";
-var APP_VERSION = "4.1.2";
-var APP_VERSION_CODE = 35;
+var APP_VERSION = "4.1.3";
+var APP_VERSION_CODE = 36;
 var UPDATE_CHECK_URL = "https://toniiportuga-commits.github.io/juventude-uncao-do-espirito/version.json";
 var ROLES = {lider:"Líder",secretario:"Secretário(a)",tesoureiro:"Tesoureiro(a)",regente:"Regente",musico:"Músico(a)",membro:"Membro"};
 var MINISTERIOS = ["Louvor / Música","Regência","Intercessão","Recepção","Mídia / Som","Dança / Coreografia","Teatro","Evangelismo","Outro"];
@@ -7356,27 +7356,217 @@ function peMatMul(m1,m2){
          m1[0]*m2[4]+m1[2]*m2[5]+m1[4],m1[1]*m2[4]+m1[3]*m2[5]+m1[5]]}
 function peApplyMat(m,x,y){return{x:m[0]*x+m[2]*y+m[4],y:m[1]*x+m[3]*y+m[5]}}
 /* Retângulos das imagens a partir da lista de operadores (nomes + args),
-   em coordenadas do PDF (origem embaixo). */
+   em coordenadas do PDF (origem embaixo). x/y/w/h = área VISÍVEL
+   (colocação cortada pelo clip do quadro/círculo); pdfRect = colocação
+   inteira da imagem (para remover o objeto original no exportado). */
+function pePathBBox(ops,coords){
+  var minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,i=0,curves=0,lines=0;
+  function pt(x,y){if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y}
+  (ops||[]).forEach(function(op){
+    if(op===19){var x=coords[i],y=coords[i+1],w=coords[i+2],h=coords[i+3];i+=4;
+      pt(x,y);pt(x+w,y+h);lines++}
+    else if(op===13||op===14){pt(coords[i],coords[i+1]);i+=2;if(op===14)lines++}
+    else if(op===15){curves++;pt(coords[i+4],coords[i+5]);i+=6}
+    else if(op===16||op===17){curves++;pt(coords[i+2],coords[i+3]);i+=4}
+    else if(op===18){}
+    else i+=2});
+  if(!isFinite(minX))return null;
+  return{x:minX,y:minY,w:maxX-minX,h:maxY-minY,curves:curves,lines:lines}}
+function peIntersectRect(a,b){
+  if(!a)return b;if(!b)return a;
+  var x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
+  var w=Math.min(a.x+a.w,b.x+b.w)-x,h=Math.min(a.y+a.h,b.y+b.h)-y;
+  if(w<=0||h<=0)return null;
+  return{x:x,y:y,w:w,h:h}}
 function peImageRectsFromOps(ops){
-  var rects=[],ctm=[1,0,0,1,0,0],stack=[];
+  var rects=[],ctm=[1,0,0,1,0,0],stack=[],clip=null,clipStack=[],lastPath=null;
+  function xformRect(r,m){
+    var pts=[[r.x,r.y],[r.x+r.w,r.y],[r.x,r.y+r.h],[r.x+r.w,r.y+r.h]]
+      .map(function(p){return peApplyMat(m,p[0],p[1])});
+    var xs=pts.map(function(p){return p.x}),ys=pts.map(function(p){return p.y});
+    var x=Math.min.apply(null,xs),y=Math.min.apply(null,ys);
+    return{x:x,y:y,w:Math.max.apply(null,xs)-x,h:Math.max.apply(null,ys)-y}}
   (ops||[]).forEach(function(op){
     var fn=op.fn,args=op.args||[];
-    if(fn==="save")stack.push(ctm.slice());
-    else if(fn==="restore"){if(stack.length)ctm=stack.pop()}
+    if(fn==="save"){stack.push(ctm.slice());clipStack.push(clip)}
+    else if(fn==="restore"){if(stack.length)ctm=stack.pop();
+      if(clipStack.length)clip=clipStack.pop()}
     else if(fn==="transform"&&args.length>=6)ctm=peMatMul(ctm,args.slice(0,6));
     else if(fn==="beginFormXObject"&&args[0]&&args[0].length>=6){
-      stack.push(ctm.slice());ctm=peMatMul(ctm,args[0].slice(0,6))}
-    else if(fn==="endFormXObject"){if(stack.length)ctm=stack.pop()}
+      stack.push(ctm.slice());clipStack.push(clip);ctm=peMatMul(ctm,args[0].slice(0,6))}
+    else if(fn==="endFormXObject"){if(stack.length)ctm=stack.pop();
+      if(clipStack.length)clip=clipStack.pop()}
+    else if(fn==="constructPath"&&args.length>=2){
+      var bb=pePathBBox(args[0],args[1]||[]);
+      lastPath=bb?{rect:xformRect(bb,ctm),curves:bb.curves,lines:bb.lines}:null}
+    else if((fn==="clip"||fn==="eoClip")&&lastPath){
+      var shape=(lastPath.curves>=2&&lastPath.lines===0)?"ellipse":null;
+      var nc={rect:lastPath.rect,shape:shape};
+      if(clip){var inter=peIntersectRect(clip.rect,nc.rect);
+        nc={rect:inter,shape:shape||clip.shape}}
+      clip=nc.rect?nc:null;lastPath=null}
     else if(fn==="paintImageXObject"||fn==="paintInlineImageXObject"||
             fn==="paintImageMaskXObject"||fn==="paintImageXObjectRepeat"||
             fn==="paintImageMaskXObjectRepeat"||fn==="paintImageMaskXObjectGroup"||
             fn==="paintInlineImageXObjectGroup"){
-      var pts=[[0,0],[1,0],[0,1],[1,1]].map(function(p){return peApplyMat(ctm,p[0],p[1])});
-      var xs=pts.map(function(p){return p.x}),ys=pts.map(function(p){return p.y});
-      var x=Math.min.apply(null,xs),y=Math.min.apply(null,ys);
-      var w=Math.max.apply(null,xs)-x,h=Math.max.apply(null,ys)-y;
-      if(w>=6&&h>=6)rects.push({x:x,y:y,w:w,h:h})}});
+      var place=xformRect({x:0,y:0,w:1,h:1},ctm);
+      var vis=clip?peIntersectRect(place,clip.rect):place;
+      if(vis&&vis.w>=6&&vis.h>=6)
+        rects.push({x:vis.x,y:vis.y,w:vis.w,h:vis.h,
+          pdfRect:{x:place.x,y:place.y,w:place.w,h:place.h},
+          clipShape:clip?clip.shape:null})}});
   return rects}
+/* Sangria: a foto nova cobre um pouquinho além do quadro para não sobrar
+   borda da antiga (antialias/sombra) na prévia nem no exportado. */
+function peBleedPad(r){return peClamp(Math.min(r.w,r.h)*0.015,1.2,3)}
+function peExpandRect(r,pad,pageW,pageH){
+  var out={x:r.x-pad,y:r.y-pad,w:r.w+pad*2,h:r.h+pad*2};
+  if(pageW&&pageH)out=peClipRectToPage(out,pageW,pageH)||out;
+  return out}
+function peUnionRect(a,b){
+  if(!a)return b;if(!b)return a;
+  var x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);
+  return{x:x,y:y,w:Math.max(a.x+a.w,b.x+b.w)-x,h:Math.max(a.y+a.h,b.y+b.h)-y}}
+function peRectIoU(a,b){
+  var inter=peIntersectRect(a,b);if(!inter)return 0;
+  var ia=inter.w*inter.h;
+  return ia/(a.w*a.h+b.w*b.h-ia)}
+function peRectsMatch(a,b){
+  if(!a||!b)return false;
+  if(peRectIoU(a,b)>0.55)return true;
+  var acx=a.x+a.w/2,acy=a.y+a.h/2,bcx=b.x+b.w/2,bcy=b.y+b.h/2;
+  var tol=Math.max(4,Math.max(b.w,b.h)*0.06);
+  return Math.abs(acx-bcx)<tol&&Math.abs(acy-bcy)<tol&&
+    a.w>b.w*0.75&&a.w<b.w*1.35&&a.h>b.h*0.75&&a.h<b.h*1.35}
+/* Texto de uma string literal/hex do PDF (para achar o texto antigo). */
+function peDecodePdfString(tok){
+  tok=String(tok||"").trim();
+  if(tok.charAt(0)==="<"&&tok.charAt(1)!=="<"){
+    var hex=tok.replace(/[<>\s]/g,"");if(hex.length%2)hex+="0";
+    var bytes=[];for(var i=0;i<hex.length;i+=2)bytes.push(parseInt(hex.substr(i,2),16));
+    if(bytes[0]===0xFE&&bytes[1]===0xFF){var out="";
+      for(var j=2;j+1<bytes.length;j+=2)out+=String.fromCharCode(bytes[j]*256+bytes[j+1]);
+      return out}
+    return bytes.map(function(b){return String.fromCharCode(b)}).join("")}
+  if(tok.charAt(0)==="("){
+    var body=tok.slice(1,-1),res="";
+    for(var k=0;k<body.length;k++){var ch=body[k];
+      if(ch==="\\"){var nx=body[++k];
+        if(nx==="n")res+="\n";else if(nx==="r")res+="\r";else if(nx==="t")res+="\t";
+        else if(nx>="0"&&nx<="7"){var oct=nx;
+          while(oct.length<3&&body[k+1]>="0"&&body[k+1]<="7")oct+=body[++k];
+          res+=String.fromCharCode(parseInt(oct,8))}
+        else if(nx!=="\n"&&nx!=="\r")res+=nx}
+      else res+=ch}
+    return res}
+  return ""}
+function peNormText(t){
+  return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/[^a-z0-9]/g,"")}
+/* Remove do conteúdo da página o desenho da foto/texto antigo (substituir
+   de verdade, não só cobrir). targets: [{kind:"image",rect} (coords PDF,
+   origem embaixo) | {kind:"text",str}]. Devolve o conteúdo novo, o que
+   removeu e os Form XObjects que podem conter o resto (recursão). */
+function peStripContent(content,targets,baseCtm){
+  var src=String(content||""),n=src.length,i=0;
+  var ctm=(baseCtm||[1,0,0,1,0,0]).slice(),stack=[];
+  var operands=[],removals=[],removed=[],candidates=[];
+  var pending=(targets||[]).slice();
+  function isWs(c){return c===" "||c==="\t"||c==="\n"||c==="\r"||c==="\f"||c==="\0"}
+  function isDelim(c){return isWs(c)||"()<>[]{}/%".indexOf(c)>=0}
+  function bbox(m){
+    var pts=[[0,0],[1,0],[0,1],[1,1]].map(function(p){return peApplyMat(m,p[0],p[1])});
+    var xs=pts.map(function(p){return p.x}),ys=pts.map(function(p){return p.y});
+    var x=Math.min.apply(null,xs),y=Math.min.apply(null,ys);
+    return{x:x,y:y,w:Math.max.apply(null,xs)-x,h:Math.max.apply(null,ys)-y}}
+  while(i<n){
+    var c=src[i];
+    if(isWs(c)){i++;continue}
+    if(c==="%"){while(i<n&&src[i]!=="\n"&&src[i]!=="\r")i++;continue}
+    var start=i;
+    if(c==="("){var depth=1;i++;
+      while(i<n&&depth>0){if(src[i]==="\\")i+=2;
+        else if(src[i]==="("){depth++;i++}
+        else if(src[i]===")"){depth--;i++}else i++}
+      operands.push({type:"str",value:src.slice(start,i),start:start,end:i});continue}
+    if(c==="<"&&src[i+1]==="<"){operands.push({type:"dict",value:"<<",start:start,end:i+2});i+=2;continue}
+    if(c===">"&&src[i+1]===">"){operands.push({type:"dict",value:">>",start:start,end:i+2});i+=2;continue}
+    if(c==="<"){while(i<n&&src[i]!==">")i++;i++;
+      operands.push({type:"str",value:src.slice(start,i),start:start,end:i});continue}
+    if(c==="["){var d2=1;i++;
+      while(i<n&&d2>0){if(src[i]==="("){var dd=1;i++;
+          while(i<n&&dd>0){if(src[i]==="\\")i+=2;
+            else if(src[i]==="("){dd++;i++}else if(src[i]===")"){dd--;i++}else i++}}
+        else if(src[i]==="["){d2++;i++}else if(src[i]==="]"){d2--;i++}else i++}
+      operands.push({type:"arr",value:src.slice(start,i),start:start,end:i});continue}
+    if(c==="/"){i++;while(i<n&&!isDelim(src[i]))i++;
+      operands.push({type:"name",value:src.slice(start+1,i)
+        .replace(/#([0-9a-fA-F]{2})/g,function(m,h){return String.fromCharCode(parseInt(h,16))}),
+        start:start,end:i});continue}
+    /* palavra: número ou operador */
+    while(i<n&&!isDelim(src[i]))i++;
+    if(i===start){i++;continue}
+    var word=src.slice(start,i);
+    if(/^[+-]?(\d+\.?\d*|\.\d+)$/.test(word)){
+      operands.push({type:"num",value:parseFloat(word),start:start,end:i});continue}
+    /* operador */
+    var op=word;
+    if(op==="BI"){
+      var idAt=src.indexOf("ID",i),eiAt=-1;
+      if(idAt>=0){var m=/\sEI(?=[\s\/<>()\[\]{}%])/.exec(src.slice(idAt+2));
+        if(m)eiAt=idAt+2+m.index}
+      if(eiAt>=0){
+        var r0=bbox(ctm),ti=-1;
+        pending.forEach(function(t,idx){if(ti<0&&t.kind==="image"&&peRectsMatch(r0,t.rect))ti=idx});
+        if(ti>=0){var tg0=pending.splice(ti,1)[0];removals.push([start,eiAt+3]);
+          removed.push({kind:"image",name:null,rect:r0,target:tg0})}
+        i=eiAt+3;operands=[];continue}
+    }
+    if(op==="q")stack.push(ctm.slice());
+    else if(op==="Q"){if(stack.length)ctm=stack.pop()}
+    else if(op==="cm"&&operands.length>=6){
+      var nums=operands.slice(-6).map(function(o){return o.value});
+      if(nums.every(function(v){return typeof v==="number"}))
+        ctm=peMatMul(ctm,nums)}
+    else if(op==="Do"){
+      var nameOp=null;
+      for(var a=operands.length-1;a>=0;a--)
+        if(operands[a].type==="name"){nameOp=operands[a];break}
+      if(nameOp){
+        var r=bbox(ctm),hit=-1;
+        pending.forEach(function(t,idx){
+          if(hit<0&&t.kind==="image"&&peRectsMatch(r,t.rect))hit=idx});
+        if(hit>=0){var tg=pending.splice(hit,1)[0];
+          removals.push([nameOp.start,i]);
+          removed.push({kind:"image",name:nameOp.value,rect:r,target:tg})}
+        else if(pending.some(function(t){return t.kind==="image"&&
+            peRectIoU(r,t.rect)>0.03}))
+          candidates.push({name:nameOp.value,ctm:ctm.slice(),rect:r})}
+    }
+    else if(op==="Tj"||op==="TJ"||op==="'"||op==='"'){
+      var strOp=null;
+      for(var b=operands.length-1;b>=0;b--)
+        if(operands[b].type==="str"||operands[b].type==="arr"){strOp=operands[b];break}
+      if(strOp){
+        var txt="";
+        if(strOp.type==="str")txt=peDecodePdfString(strOp.value);
+        else{var re=/\((?:\\.|[^\\()])*\)|<[0-9a-fA-F\s]+>/g,mm;
+          while((mm=re.exec(strOp.value)))txt+=peDecodePdfString(mm[0])}
+        var norm=peNormText(txt),hitT=-1;
+        if(norm.length>=3)pending.forEach(function(t,idx){
+          if(hitT<0&&t.kind==="text"){var tn=peNormText(t.str);
+            if(tn.length>=3&&(norm===tn||norm.indexOf(tn)>=0||tn.indexOf(norm)>=0))
+              hitT=idx}});
+        if(hitT>=0){var tgT=pending.splice(hitT,1)[0];
+          removals.push([strOp.start,i]);
+          removed.push({kind:"text",name:null,str:txt,target:tgT})}}
+    }
+    operands=[];
+  }
+  var out=src;
+  removals.sort(function(a,b){return b[0]-a[0]}).forEach(function(r){
+    out=out.slice(0,r[0])+out.slice(r[1])});
+  return{content:out,removed:removed,candidates:candidates,pending:pending}}
 /* Cor de preenchimento vigente em cada showText, na ordem do conteúdo. */
 function peTextColorsFromOps(ops){
   var seq=[],fill="#000000";
@@ -7494,7 +7684,11 @@ if(typeof window!=="undefined")window.__pePure={
   peMatchTextColors:peMatchTextColors,peGroupTextItems:peGroupTextItems,
   peSampleBgColor:peSampleBgColor,peCoverFit:peCoverFit,peToPdfRect:peToPdfRect,
   peHitRect:peHitRect,peClampRect:peClampRect,peCoverFitZoom:peCoverFitZoom,
-  peClipRectToPage:peClipRectToPage,peDedupeRects:peDedupeRects,PE:PE};
+  peClipRectToPage:peClipRectToPage,peDedupeRects:peDedupeRects,PE:PE,
+  pePathBBox:pePathBBox,peIntersectRect:peIntersectRect,peBleedPad:peBleedPad,
+  peExpandRect:peExpandRect,peUnionRect:peUnionRect,peRectIoU:peRectIoU,
+  peRectsMatch:peRectsMatch,peDecodePdfString:peDecodePdfString,
+  peNormText:peNormText,peStripContent:peStripContent};
 
 /* ---------- carregar e detectar ---------- */
 function pePage(){return PE.pages[PE.page]||null}
@@ -7543,8 +7737,11 @@ async function peEnsurePage(n){
     fonts[fontId]=info});
   var images=peDedupeRects(peImageRectsFromOps(ops).map(function(r){
     var a=peApplyMat(vt,r.x,r.y),b=peApplyMat(vt,r.x+r.w,r.y+r.h);
-    return peClipRectToPage({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),
-      w:Math.abs(b.x-a.x),h:Math.abs(b.y-a.y)},W,H)})
+    var vis=peClipRectToPage({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),
+      w:Math.abs(b.x-a.x),h:Math.abs(b.y-a.y)},W,H);
+    if(!vis)return null;
+    vis.pdfRect=r.pdfRect;vis.clipShape=r.clipShape||null;
+    return vis})
     .filter(function(r){return !!r}));
   images.forEach(function(r,i){r.id="img"+n+"_"+i});
   var data={n:n,w:W,h:H,texts:texts,images:images,fonts:fonts,charset:charset,
@@ -7559,6 +7756,27 @@ function peBgAt(pageData,rectPt){
     return peSampleBgColor(img.data,cv.width,cv.height,
       {x:rectPt.x*s,y:rectPt.y*s,w:rectPt.w*s,h:rectPt.h*s});
   }catch(e){return"#ffffff"}}
+/* Cor atrás de um retângulo: se a foto de fundo já foi trocada, amostra
+   a foto NOVA (senão a prévia mostra remendo da cor antiga). */
+function peBgForRect(pd,rect){
+  var bgEdit=pd.edits.find(function(e){return e.type==="image"&&e.origId&&
+    e.w>=pd.w*0.9&&e.h>=pd.h*0.9});
+  if(bgEdit){
+    var im=peImg(bgEdit.src);
+    if(im){
+      var cv=document.createElement("canvas");cv.width=60;cv.height=85;
+      var ctx=cv.getContext("2d");
+      var c=peCoverFitZoom(im.naturalWidth,im.naturalHeight,bgEdit.w,bgEdit.h,
+        bgEdit.zoom,bgEdit.panX,bgEdit.panY);
+      ctx.drawImage(im,c.x,c.y,c.w,c.h,0,0,60,85);
+      var fx=peClamp((rect.x+rect.w/2-bgEdit.x)/bgEdit.w,0,1);
+      var fy=peClamp((rect.y+rect.h/2-bgEdit.y)/bgEdit.h,0,1);
+      try{var d=ctx.getImageData(Math.min(59,Math.round(fx*60)),
+        Math.min(84,Math.round(fy*85)),1,1).data;
+        return peRgbToHex(d[0],d[1],d[2])}catch(e){}
+    }
+  }
+  return peBgAt(pd,rect)}
 /* Decide fonte do texto editado: original do PDF quando der. */
 function peResolveFont(pageData,block,text){
   var info=pageData.fonts[block.fontId]||{};
@@ -7618,18 +7836,29 @@ function peDrawEdit(ctx,el,scale){
     ctx.fillRect(el.x*scale,el.y*scale,el.w*scale,el.h*scale);
   }else if(el.type==="textEdit"){
     ctx.fillStyle=el.bg;
-    var pad=el.fontSize*0.16;
-    ctx.fillRect((el.x-pad)*scale,(el.y-pad*0.6)*scale,
-      (el.w+pad*2)*scale,(Math.max(el.h,peElTextH(el))+pad*1.2)*scale);
+    var pad=Math.max(2.5,el.fontSize*0.2);
+    var cov=peExpandRect(peUnionRect(
+      {x:el.x,y:el.y,w:el.w,h:Math.max(el.h,peElTextH(el))},el.origRect||null),pad);
+    ctx.fillRect(cov.x*scale,cov.y*scale,cov.w*scale,cov.h*scale);
     peDrawText(ctx,el,scale);
   }else if(el.type==="text"){
     peDrawText(ctx,el,scale);
   }else if(el.type==="image"){
     var im=peImg(el.src);
-    if(im){var c=peCoverFitZoom(im.naturalWidth,im.naturalHeight,el.w,el.h,
+    /* foto que substitui outra (ou área marcada) cobre o quadro inteiro
+       com sangria: nada da antiga aparece nas bordas */
+    var dst=(el.origId||el.replaceArea)
+      ?peExpandRect({x:el.x,y:el.y,w:el.w,h:el.h},peBleedPad(el))
+      :{x:el.x,y:el.y,w:el.w,h:el.h};
+    if(im){var c=peCoverFitZoom(im.naturalWidth,im.naturalHeight,dst.w,dst.h,
         el.zoom,el.panX,el.panY);
-      ctx.drawImage(im,c.x,c.y,c.w,c.h,el.x*scale,el.y*scale,el.w*scale,el.h*scale)}
-    else{ctx.fillStyle="#888";ctx.fillRect(el.x*scale,el.y*scale,el.w*scale,el.h*scale)}
+      ctx.save();
+      if(el.clipShape==="ellipse"){ctx.beginPath();
+        ctx.ellipse((el.x+el.w/2)*scale,(el.y+el.h/2)*scale,
+          el.w/2*scale,el.h/2*scale,0,0,Math.PI*2);ctx.clip()}
+      ctx.drawImage(im,c.x,c.y,c.w,c.h,dst.x*scale,dst.y*scale,dst.w*scale,dst.h*scale);
+      ctx.restore()}
+    else{ctx.fillStyle="#888";ctx.fillRect(dst.x*scale,dst.y*scale,dst.w*scale,dst.h*scale)}
   }else if(el.type==="shape"){
     ctx.fillStyle=el.color;
     if(el.shape==="circle"){ctx.beginPath();
@@ -7884,7 +8113,7 @@ function pePhotoListHTML(pd){
   var html='<div class="card de-panel"><h3>🖼️ Fotos desta página ('+pd.images.length+')</h3>';
   if(!pd.images.length)
     html+='<p class="de-note muted">Nenhuma foto detectada nesta página. Use ⬚ Área para marcar onde a foto nova entra, no formato que você arrastar.</p>';
-  else html+='<p class="de-note muted" style="margin:0 0 8px">Toque numa foto da página (marcada de azul) ou num item abaixo para trocar — a foto nova entra no <b>mesmo quadro e formato</b>.</p>'+
+  else html+='<p class="de-note muted" style="margin:0 0 8px">Toque numa foto da página (marcada de azul) ou num item abaixo para trocar — a foto nova <b>substitui</b> a antiga no mesmo quadro e formato (a antiga sai do arquivo).</p>'+
     '<div class="pe-list">'+pd.images.map(function(im,i){
       var edited=pd.edits.some(function(e){return e.origId===im.id&&e.type==="image"});
       var fundo=im.w>=pd.w*0.9&&im.h>=pd.h*0.9;
@@ -7971,7 +8200,9 @@ function peSelPanelHTML(el){
         return '<button class="'+(el.align===a[0]?"active":"")+'" onclick="peSetAlign(\''+a[0]+'\')">'+a[1]+"</button>"}).join("")+"</div>"+
       '<label class="de-check"><input type="checkbox" id="pe-el-fit" '+(el.fit?"checked":"")+'> Caber no espaço original</label>';
   }else if(el.type==="image"){
-    html+='<p class="de-note muted" style="margin:0 0 6px">Enquadre a foto dentro do quadro — o formato da página não muda.</p>'+
+    html+='<p class="de-note muted" style="margin:0 0 6px">'+
+      (el.origId?"Foto <b>substituída</b> no mesmo quadro 🔒 — a antiga é removida do PDF exportado, não fica por baixo. Enquadre com zoom/mover; o formato da página não muda."
+        :"Enquadre a foto dentro do quadro — o formato da página não muda.")+'</p>'+
       '<div class="de-range"><label>Zoom</label>'+
       '<input type="range" id="pe-el-zoom" min="1" max="3" step="0.05" value="'+(el.zoom||1)+'">'+
       '<output id="pe-el-zoom-out">'+Math.round((el.zoom||1)*100)+'%</output></div>'+
@@ -7983,7 +8214,7 @@ function peSelPanelHTML(el){
     html+='<div class="de-color-row"><label>Cor</label>'+
       '<input type="color" id="pe-el-color" value="'+el.color+'"></div>';
   }
-  if(el.type!=="cover")
+  if(el.type!=="cover"&&!el.locked)
     html+='<div class="de-range"><label>Largura</label>'+
       '<input type="range" id="pe-el-w" min="10" max="600" step="1" value="'+Math.round(el.w)+'">'+
       '<output>'+Math.round(el.w)+"</output></div>";
@@ -7993,7 +8224,9 @@ function peSelPanelHTML(el){
     '<button class="btn navy" onclick="peLayerMove(1)">⬆ Frente</button>'+
     '<button class="btn navy" onclick="peLayerMove(-1)">⬇ Fundo</button>'+
     '<button class="btn" onclick="peDeleteSel()">🗑️ Excluir</button></div>'+
-    '<p class="de-note muted">Arraste o elemento na página para mover.</p></div>';
+    '<p class="de-note muted">'+(el.locked
+      ?"Travado no quadro original para substituir de verdade — para mover, duplique o elemento."
+      :"Arraste o elemento na página para mover.")+'</p></div>';
   return html}
 function peBindPanelInputs(){
   var el=peSelEl();if(!el)return;
@@ -8046,7 +8279,8 @@ function peDuplicate(){
   var pd=pePage(),el=peSelEl();if(!pd||!el)return;
   pePush();
   var copy=JSON.parse(JSON.stringify(el));
-  copy.id=peId();copy.origId=null;copy.x+=12;copy.y+=12;
+  copy.id=peId();copy.origId=null;copy.origRect=null;copy.origPdfRect=null;
+  copy.locked=false;copy.replaceArea=false;copy._removed=false;copy.x+=12;copy.y+=12;
   if(copy.baselineY!=null)copy.baselineY+=12;
   pd.edits.push(copy);PE.sel=copy.id;peDraw();peRenderPanel();peSyncToolbar()}
 function peLayerMove(dir){
@@ -8066,10 +8300,11 @@ function peEditTextBlock(blockId,fromPanel){
   if(!block)return;
   pePush();
   var r=peResolveFont(pd,block,block.str);
-  var el={id:peId(),type:"textEdit",origId:block.id,block:block,
+  var el={id:peId(),type:"textEdit",origId:block.id,block:block,locked:true,
+    origRect:{x:block.x,y:block.y,w:block.w,h:block.h},
     text:block.str,x:block.x,y:block.y,w:block.w,h:block.h,
     baselineY:block.baselineY,fontSize:block.fontSize,color:block.color,
-    bg:peBgAt(pd,block),align:"left",fit:true,
+    bg:peBgForRect(pd,block),align:"left",fit:true,
     fontCss:r.css,originalFont:r.original,fontName:r.name,
     missing:r.missing,noEmbed:!!r.noEmbed,bold:r.bold,italic:r.italic};
   pd.edits.push(el);PE.sel=el.id;
@@ -8079,11 +8314,13 @@ function peReplaceImage(imageId){
   var pd=pePage();if(!pd)return;
   var rect=pd.images.find(function(i){return i.id===imageId});
   if(!rect)return;
-  PE.pendingPhoto={rect:{x:rect.x,y:rect.y,w:rect.w,h:rect.h},origId:rect.id};
+  PE.pendingPhoto={rect:{x:rect.x,y:rect.y,w:rect.w,h:rect.h},origId:rect.id,
+    origPdfRect:rect.pdfRect||null,clipShape:rect.clipShape||null};
   var input=$("pe-photo-file");if(input)input.click()}
 function peSwapSelectedPhoto(){
   var el=peSelEl();if(!el||el.type!=="image")return;
-  PE.pendingPhoto={rect:{x:el.x,y:el.y,w:el.w,h:el.h},origId:el.origId,replaceId:el.id};
+  PE.pendingPhoto={rect:{x:el.x,y:el.y,w:el.w,h:el.h},origId:el.origId,replaceId:el.id,
+    origPdfRect:el.origPdfRect||null,clipShape:el.clipShape||null};
   var input=$("pe-photo-file");if(input)input.click()}
 function peAddPhoto(){
   PE.pendingPhoto={rect:null,origId:null};
@@ -8101,8 +8338,13 @@ async function peImportPhoto(files){
     }else if(pending.rect){
       pd.edits=pd.edits.filter(function(e){return !(pending.origId&&e.origId===pending.origId&&e.type==="image")});
       var el={id:peId(),type:"image",origId:pending.origId,src:r.src,zoom:1,panX:0,panY:0,
+        locked:!!pending.origId,replaceArea:!pending.origId,
+        origRect:{x:pending.rect.x,y:pending.rect.y,w:pending.rect.w,h:pending.rect.h},
+        origPdfRect:pending.origPdfRect||null,clipShape:pending.clipShape||null,
         x:pending.rect.x,y:pending.rect.y,w:pending.rect.w,h:pending.rect.h};
-      pd.edits.push(el);PE.sel=el.id;
+      if(pending.rect.w>=pd.w*0.9&&pending.rect.h>=pd.h*0.9)pd.edits.unshift(el);
+      else pd.edits.push(el);
+      PE.sel=el.id;
     }else{
       var w=Math.min(pd.w*0.6,320),h=w*r.h/r.w;
       var el2={id:peId(),type:"image",origId:null,src:r.src,
@@ -8110,8 +8352,20 @@ async function peImportPhoto(files){
       pd.edits.push(el2);PE.sel=el2.id;
     }
     PE.pendingPhoto=null;
+    var selEl=peSelEl();
+    if(selEl&&selEl.type==="image"&&selEl.w>=pd.w*0.9&&selEl.h>=pd.h*0.9){
+      var fix=function(){
+        pd.edits.forEach(function(e){
+          if(e.type==="textEdit")e.bg=peBgForRect(pd,e.origRect||e);
+          if(e.type==="cover")e.color=peBgForRect(pd,e.origRect||e)});
+        peDraw()};
+      if(peImg(selEl.src))fix();
+      else{var im2=new Image();im2.onload=fix;im2.src=selEl.src}
+    }
     peDraw();peRenderPanel();peSyncToolbar();
-    toast("Foto colocada no mesmo quadro 🖼️");
+    toast(PE.sel&&peSelEl()&&peSelEl().origId
+      ?"Foto substituída — a antiga sai do arquivo 🖼️"
+      :"Foto colocada no mesmo quadro 🖼️");
   }catch(e){toast(friendlyError(e))}}
 function peAddText(){
   var pd=pePage();if(!pd)return;
@@ -8137,8 +8391,14 @@ function peAddEmoji(emoji){
 function peCoverRect(rect,origId){
   var pd=pePage();if(!pd)return;
   pePush();
+  var orig=null;
+  if(origId){orig=pd.images.find(function(i){return i.id===origId})||
+    pd.texts.find(function(t){return t.id===origId})}
   var el={id:peId(),type:"cover",origId:origId||null,
-    x:rect.x,y:rect.y,w:rect.w,h:rect.h,color:peBgAt(pd,rect)};
+    origRect:orig?{x:orig.x,y:orig.y,w:orig.w,h:orig.h}:null,
+    origPdfRect:orig&&orig.pdfRect?orig.pdfRect:null,
+    origText:orig&&orig.str?orig.str:null,
+    x:rect.x,y:rect.y,w:rect.w,h:rect.h,color:peBgForRect(pd,rect)};
   pd.edits.push(el);PE.sel=el.id;
   peDraw();peRenderPanel();peSyncToolbar();
   toast("Apagado com a cor do fundo 🧽")}
@@ -8165,8 +8425,11 @@ function peBindCanvas(cv){
     /* foto de fundo trocada não arrasta (sairia do lugar/formato) */
     if(hitEdit&&hitEdit.type==="image"&&hitEdit.origId&&
        hitEdit.w>=pd.w*0.9&&hitEdit.h>=pd.h*0.9)hitEdit=null;
+    /* substituído fica travado no quadro: arrastar revelaria o antigo */
+    var hitLocked=hitEdit&&hitEdit.locked;
     if(hitEdit&&(PE.tool!=="apagar")){
-      PE.sel=hitEdit.id;PE.drag.el=hitEdit;
+      PE.sel=hitEdit.id;PE.drag.el=hitLocked?null:hitEdit;
+      PE.drag.tapEl=hitEdit;
       PE.drag.dx=p.x-hitEdit.x;PE.drag.dy=p.y-hitEdit.y;
       peDraw();peRenderPanel();return}
     if(PE.tool==="texto"){
@@ -8214,9 +8477,10 @@ function peBindCanvas(cv){
     }
     if(!d.moved){
       /* toque simples: abre a edição focada AQUI, no fim do gesto */
-      if(d.el&&(d.el.type==="textEdit"||d.el.type==="text")){
-        peOpenInlineEditor(d.el,{});return}
-      if(d.el&&d.el.type==="image"){peRenderPanel();return}
+      var tapEl=d.el||d.tapEl;
+      if(tapEl&&(tapEl.type==="textEdit"||tapEl.type==="text")){
+        peOpenInlineEditor(tapEl,{});return}
+      if(tapEl&&tapEl.type==="image"){peRenderPanel();return}
       if(PE.tool==="texto"){
         if(d.tapText){peEditTextBlock(d.tapText.id);return}
         if(d.tapImage){peReplaceImage(d.tapImage.id);return}
@@ -8259,7 +8523,7 @@ function peTextPng(el){
   cv.width=Math.max(2,Math.round(el.w*scale));
   cv.height=Math.max(2,Math.round(h*scale));
   var ctx=cv.getContext("2d");
-  if(el.type==="textEdit"&&el.bg){ctx.fillStyle=el.bg;ctx.fillRect(0,0,cv.width,cv.height)}
+  if(el.type==="textEdit"&&el.bg&&!el._removed){ctx.fillStyle=el.bg;ctx.fillRect(0,0,cv.width,cv.height)}
   var copy={};for(var k in el)copy[k]=el[k];
   copy.x=0;copy.y=0;
   copy.baselineY=(el.baselineY!=null?el.baselineY-el.y:el.fontSize*0.92);
@@ -8273,16 +8537,141 @@ function peEmojiPng(el){
   var copy={};for(var k in el)copy[k]=el[k];copy.x=0;copy.y=0;
   peDrawEdit(ctx,copy,scale);
   return cv.toDataURL("image/png")}
-function peImageJpg(el){
+function peImageJpg(el,dst){
   var im=peImg(el.src);if(!im)return null;
-  var c=peCoverFitZoom(im.naturalWidth,im.naturalHeight,el.w,el.h,
+  dst=dst||el;
+  var c=peCoverFitZoom(im.naturalWidth,im.naturalHeight,dst.w,dst.h,
     el.zoom,el.panX,el.panY);
-  var scale=Math.min(4,1600/Math.max(el.w,1));
+  var scale=Math.min(4,1600/Math.max(dst.w,1));
   var cv=document.createElement("canvas");
-  cv.width=Math.max(2,Math.round(el.w*scale));
-  cv.height=Math.max(2,Math.round(el.h*scale));
-  cv.getContext("2d").drawImage(im,c.x,c.y,c.w,c.h,0,0,cv.width,cv.height);
+  cv.width=Math.max(2,Math.round(dst.w*scale));
+  cv.height=Math.max(2,Math.round(dst.h*scale));
+  var ctx=cv.getContext("2d");
+  if(el.clipShape==="ellipse"){ctx.beginPath();
+    ctx.ellipse((el.x+el.w/2-dst.x)*scale,(el.y+el.h/2-dst.y)*scale,
+      el.w/2*scale,el.h/2*scale,0,0,Math.PI*2);ctx.clip();
+    ctx.drawImage(im,c.x,c.y,c.w,c.h,0,0,cv.width,cv.height);
+    return cv.toDataURL("image/png")}
+  ctx.drawImage(im,c.x,c.y,c.w,c.h,0,0,cv.width,cv.height);
   return cv.toDataURL("image/jpeg",0.92)}
+/* ---------- remover o original do arquivo (substituir de verdade) ---------- */
+function peBytesLatin1(bytes){
+  var out="";for(var i=0;i<bytes.length;i+=8192)
+    out+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
+  return out}
+function peLatin1Bytes(str){
+  var b=new Uint8Array(str.length);
+  for(var i=0;i<str.length;i++)b[i]=str.charCodeAt(i)&255;
+  return b}
+/* Apaga do conteúdo da página (e de Form XObjects) o desenho das fotos/
+   textos substituídos e limpa o objeto da imagem antiga quando ninguém
+   mais usa. Se algo falhar, a cobertura expandida continua valendo. */
+function peRemoveOriginals(doc,page,pd,allContents){
+  var PDFLib=window.PDFLib,removedTotal=0;
+  var targets=[];
+  pd.edits.forEach(function(el){
+    if((el.type==="image"||el.type==="cover")&&el.origPdfRect)
+      targets.push({kind:"image",rect:el.origPdfRect,el:el});
+    if(el.type==="textEdit"&&el.block&&el.block.str)
+      targets.push({kind:"text",str:el.block.str,el:el});
+    if(el.type==="cover"&&el.origText)
+      targets.push({kind:"text",str:el.origText,el:el})});
+  if(!targets.length)return 0;
+  var ctx=doc.context;
+  function lookup(o){try{return ctx.lookup(o)}catch(e){return null}}
+  function streamText(stream){
+    try{return peBytesLatin1(PDFLib.decodePDFRawStream(stream).decode())}
+    catch(e){return null}}
+  function setStreamText(stream,text){
+    stream.contents=peLatin1Bytes(text);
+    stream.dict.set(PDFLib.PDFName.of("Length"),
+      PDFLib.PDFNumber.of(stream.contents.length));
+    stream.dict.delete(PDFLib.PDFName.of("Filter"));
+    stream.dict.delete(PDFLib.PDFName.of("DecodeParms"))}
+  function resourcesOf(dict){
+    if(!dict)return null;
+    var res=dict===page.node?page.node.Resources()
+      :lookup(dict.lookup(PDFLib.PDFName.of("Resources")));
+    return res&&res.lookup?res:null}
+  function xobjectEntry(resDict,name){
+    if(!resDict)return null;
+    var xo=lookup(resDict.lookup(PDFLib.PDFName.of("XObject")));
+    if(!xo||!xo.get)return null;
+    var ref=xo.get(PDFLib.PDFName.of(name));
+    var obj=lookup(ref);
+    return ref&&obj?{dict:xo,ref:ref,obj:obj}:null}
+  function refStillUsed(ref){
+    var used=false;
+    try{ctx.enumerateIndirectObjects().forEach(function(pair){
+      if(used||String(pair[0])===String(ref))return;
+      var obj=pair[1],dict=obj&&obj.dict?obj.dict:obj;
+      var vals=[];
+      if(dict&&dict.values)vals=dict.values();
+      else if(obj&&obj.asArray)vals=obj.asArray();
+      vals.forEach(function(v){if(String(v)===String(ref))used=true});
+    })}catch(e){return true}
+    return used}
+  function cleanupImage(resDict,name,currentContent){
+    var entry=xobjectEntry(resDict,name);if(!entry)return;
+    /* só limpa se nenhuma outra página (nem esta, de novo) desenha o nome */
+    var re=new RegExp("/"+name.replace(/[^A-Za-z0-9_-]/g,"\\$&")+"\\s+Do");
+    if(currentContent&&re.test(currentContent))return;
+    if(allContents&&re.test(allContents))return;
+    try{entry.dict.delete(PDFLib.PDFName.of(name))}catch(e){}
+    if(!refStillUsed(entry.ref)){
+      try{ctx.assign(entry.ref,PDFLib.PDFDict.withContext(ctx))}catch(e){}}}
+  function stripInto(getText,setText,resDict,baseCtm,pending,depth,visited){
+    var text=getText();if(text==null||!pending.length)return pending;
+    var res=peStripContent(text,pending,baseCtm);
+    if(res.removed.length){setText(res.content);removedTotal+=res.removed.length;
+      res.removed.forEach(function(r){
+        if(r.target&&r.target.el)r.target.el._removed=true;
+        if(r.kind==="image"&&r.name)cleanupImage(resDict,r.name,res.content)})}
+    pending=res.pending;
+    if(depth<2)res.candidates.forEach(function(cand){
+      if(!pending.length)return;
+      var entry=xobjectEntry(resDict,cand.name);if(!entry)return;
+      var subtype=entry.obj.dict&&entry.obj.dict.lookup(PDFLib.PDFName.of("Subtype"));
+      if(!subtype||subtype.toString()!=="/Form")return;
+      if(visited[String(entry.ref)])return;visited[String(entry.ref)]=1;
+      var matrix=[1,0,0,1,0,0];
+      var mArr=entry.obj.dict.lookup(PDFLib.PDFName.of("Matrix"));
+      if(mArr&&mArr.asArray)matrix=mArr.asArray().map(function(v){
+        return v&&v.asNumber?v.asNumber():0});
+      var formRes=resourcesOf(entry.obj.dict)||resDict;
+      pending=stripInto(function(){return streamText(entry.obj)},
+        function(t){setStreamText(entry.obj,t)},formRes,
+        peMatMul(cand.ctm,matrix),pending,depth+1,visited)});
+    return pending}
+  var node=page.node;
+  var contentsRef=node.get(PDFLib.PDFName.of("Contents"));
+  var contentsObj=lookup(contentsRef);
+  var streams=[];
+  if(contentsObj&&contentsObj.asArray)
+    streams=contentsObj.asArray().map(lookup).filter(Boolean);
+  else if(contentsObj)streams=[contentsObj];
+  if(!streams.length)return 0;
+  var joined=streams.map(streamText);
+  if(joined.some(function(t){return t==null}))return 0;
+  stripInto(function(){return joined.join("\n")},
+    function(t){
+      var ref=ctx.register(ctx.flateStream(peLatin1Bytes(t)));
+      node.set(PDFLib.PDFName.of("Contents"),ref)},
+    resourcesOf(node),[1,0,0,1,0,0],targets,0,{});
+  return removedTotal}
+function peAllContentsText(doc,exceptIndex){
+  var PDFLib=window.PDFLib,pages=doc.getPages();
+  if(pages.length>30)return null;
+  var out=[];
+  for(var i=0;i<pages.length;i++){
+    if(i===exceptIndex)continue;
+    var obj=null;
+    try{obj=doc.context.lookup(pages[i].node.get(PDFLib.PDFName.of("Contents")))}catch(e){}
+    var streams=obj&&obj.asArray?obj.asArray().map(function(r){
+      try{return doc.context.lookup(r)}catch(e){return null}}):[obj];
+    streams.forEach(function(st){if(!st)return;
+      try{out.push(peBytesLatin1(PDFLib.decodePDFRawStream(st).decode()))}catch(e){}})}
+  return out.join("\n")}
 function peDataUrlBytes(dataUrl){
   var b64=dataUrl.split(",")[1],bin=atob(b64),bytes=new Uint8Array(bin.length);
   for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
@@ -8294,17 +8683,26 @@ async function peExportPdf(){
     var PDFLib=window.PDFLib;
     var doc=await PDFLib.PDFDocument.load(PE.bytes.slice());
     var pages=doc.getPages();
+    var removedOriginals=0;
+    for(var rn=1;rn<=PE.numPages;rn++){
+      var rpd=PE.pages[rn];
+      if(rpd&&rpd.edits.length){
+        var others=null;
+        try{others=peAllContentsText(doc,rn-1)}catch(e){}
+        try{removedOriginals+=peRemoveOriginals(doc,pages[rn-1],rpd,others)}
+        catch(e){}}}
     for(var n=1;n<=PE.numPages;n++){
       var pd=PE.pages[n];
       if(!pd||!pd.edits.length)continue;
       var page=pages[n-1],pageH=page.getHeight();
       for(var i=0;i<pd.edits.length;i++){
         var el=pd.edits[i];
-        if(el.type==="cover"||el.type==="textEdit"){
+        if((el.type==="cover"||el.type==="textEdit")&&!el._removed){
           var bg=el.type==="cover"?el.color:el.bg;
-          var pad=el.type==="textEdit"?el.fontSize*0.16:0;
-          var rect={x:el.x-pad,y:el.y-pad*0.6,w:el.w+pad*2,
-            h:(el.type==="textEdit"?Math.max(el.h,peElTextH(el)):el.h)+pad*1.2};
+          var pad=el.type==="textEdit"?Math.max(2.5,el.fontSize*0.2):2;
+          var rect=peExpandRect(peUnionRect({x:el.x,y:el.y,w:el.w,
+            h:el.type==="textEdit"?Math.max(el.h,peElTextH(el)):el.h},
+            el.origRect||null),pad,page.getWidth(),pageH);
           var pr=peToPdfRect(rect,pageH),c=peHexToRgb(bg);
           page.drawRectangle({x:pr.x,y:pr.y,width:pr.w,height:pr.h,
             color:PDFLib.rgb(c.r/255,c.g/255,c.b/255)});
@@ -8314,9 +8712,15 @@ async function peExportPdf(){
           var img=await doc.embedPng(peDataUrlBytes(tp.dataUrl));
           page.drawImage(img,{x:el.x,y:pageH-el.y-tp.h,width:el.w,height:tp.h});
         }else if(el.type==="image"){
-          var jpg=peImageJpg(el);
-          if(jpg){var im2=await doc.embedJpg(peDataUrlBytes(jpg));
-            var pr2=peToPdfRect(el,pageH);
+          var dst=(el.origId||el.replaceArea)
+            ?peExpandRect({x:el.x,y:el.y,w:el.w,h:el.h},peBleedPad(el),
+              page.getWidth(),pageH)
+            :{x:el.x,y:el.y,w:el.w,h:el.h};
+          var jpg=peImageJpg(el,dst);
+          if(jpg){var im2=jpg.indexOf("image/png")>=0
+              ?await doc.embedPng(peDataUrlBytes(jpg))
+              :await doc.embedJpg(peDataUrlBytes(jpg));
+            var pr2=peToPdfRect(dst,pageH);
             page.drawImage(im2,{x:pr2.x,y:pr2.y,width:pr2.w,height:pr2.h})}
         }else if(el.type==="shape"){
           var c2=peHexToRgb(el.color),pr3=peToPdfRect(el,pageH);
@@ -8339,7 +8743,9 @@ async function peExportPdf(){
     PE.exported={blob:blob,url:URL.createObjectURL(blob),kind:"pdf",
       name:peBaseName()+"-editado.pdf"};
     peRenderResult();
-    toast("PDF editado pronto, mesmo tamanho e cores ✅");
+    toast(removedOriginals>0
+      ?"PDF editado pronto — o antigo foi removido, mesmo tamanho e cores ✅"
+      :"PDF editado pronto, mesmo tamanho e cores ✅");
   }catch(e){toast("Não consegui gerar o PDF: "+friendlyError(e))}
   finally{PE.busy=false}}
 async function peExportImage(fmt){
